@@ -25,7 +25,7 @@ class CaveCarte extends HTMLElement {
     this.attachShadow({mode:'open'})
     this.selected='all'
     this.mode='bottles'
-    this.shadowRoot.onclick=ev=>{
+    this.shadowRoot.addEventListener('click',ev=>{
       const b=ev.target.closest('button')
       if(!b)return
       if(b.dataset.region)this.selected=b.dataset.region===this.selected?'all':b.dataset.region
@@ -35,7 +35,7 @@ class CaveCarte extends HTMLElement {
         else this.open=this.open===b.dataset.wine?'':b.dataset.wine
       }
       this.draw()
-    }
+    })
   }
   setConfig(config){this.config=config;this.selected=config.region||'all';this.last=null}
   getCardSize(){return 9}

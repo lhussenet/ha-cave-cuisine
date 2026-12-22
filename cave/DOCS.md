@@ -1,4 +1,4 @@
-# Cave & Cuisine 1.0.0
+# Cave & Cuisine 1.0.1
 
 Application Home Assistant OS pour Raspberry Pi 64 bits (aarch64) et amd64. Base SQLite partagée dans /data/cave.sqlite. Interface via Ingress sans port public. Les photos et notes ne sont pas publiées sur MQTT. Les lecteurs MQTT autorisés et les utilisateurs HA ayant accès aux capteurs voient les vins. Les utilisateurs ayant accès à l’application partagent les mêmes droits de modification.
 
@@ -16,7 +16,7 @@ Application Home Assistant OS pour Raspberry Pi 64 bits (aarch64) et amd64. Base
 
 Dans Outils de développement → États, vérifier sensor.cave_cuisine_bouteilles et son attribut vins. Si HA lui donne un autre identifiant, utiliser celui effectivement affiché dans le YAML ci-dessous.
 
-Copier uniquement cave/dist/cave-card.js dans le sous-dossier www du dossier contenant configuration.yaml. On peut aussi télécharger ce fichier dans Données et sauvegarde. Ne placer aucune sauvegarde ni base dans www. Redémarrer HA si le dossier www vient d’être créé. Dans Paramètres → Tableaux de bord → ⋮ → Ressources, ajouter /local/cave-card.js?v=1.0.0 comme module JavaScript. Activer le mode avancé du profil si nécessaire. Recharger la page.
+Copier uniquement cave/dist/cave-card.js dans le sous-dossier www du dossier contenant configuration.yaml. On peut aussi télécharger ce fichier dans Données et sauvegarde. Ne placer aucune sauvegarde ni base dans www. Redémarrer HA si le dossier www vient d’être créé. Dans Paramètres → Tableaux de bord → ⋮ → Ressources, ajouter /local/cave-card.js?v=1.0.1 comme module JavaScript. Activer le mode avancé du profil si nécessaire. Recharger la page.
 
 Dans Sarry, modifier le tableau de bord et ajouter une carte manuelle.
 
