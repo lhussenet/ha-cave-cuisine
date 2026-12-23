@@ -3,6 +3,11 @@ import uuid, json, os, re, sqlite3, threading, time, urllib.request, hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+if __package__:
+    from .photos import preview
+else:
+    from photos import preview
+
 ROOT = Path(__file__).parent
 DATA = Path(os.getenv("CAVE_DATA","/data"))
 DB = DATA / "cave.sqlite"
@@ -59,16 +64,48 @@ LIST = 'todo.cave_cuisine'
 TAGS = {'boeuf','canard','agneau','volaille','poisson','fruits de mer','fromage',
         'champignon','charcuterie','apero','epice','veau'}
 
-def pending_items():
+def ha_request(path, payload=None):
     token = os.environ.get('SUPERVISOR_TOKEN')
     if not token:
         raise OSError()
-    req = urllib.request.Request(
-        'http://supervisor/core/api/services/todo/get_items?return_response',
-        data=json.dumps({'entity_id': LIST, 'status': ['needs_action']}).encode(),
-        headers={'Authorization': 'Bearer '+token, 'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req, timeout=4) as response:
-        items = json.load(response)['service_response'][LIST]['items']
+    req = urllib.request.Request('http://supervisor/core/api/'+path,
+        data=json.dumps(payload).encode() if payload else None,
+        headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/json'})
+    with urllib.request.urlopen(req,timeout=5) as resp:
+        return json.load(resp)
+
+def diagnostics():
+    rows = read()['wines']
+    _,_,total,attrs = next(messages(rows))
+    report = [f"SQLite · {total} bouteilles, {attrs['references']} références en stock"]
+    try:
+        state = ha_request('states/sensor.cave_cuisine_bouteilles')
+        wines = state['attributes'].get('vins')
+        if isinstance(wines,list):
+            same = str(total)==state['state'] and wines==attrs['vins']
+            report.append(f"Home Assistant · {state['state']} bouteilles, {len(wines)} références dans vins")
+            report.append("Inventaire identique à SQLite" if same else "Écart détecté. Vérifier MQTT et actualiser.")
+        else:
+            report.append("Attribut vins absent. Vérifier la publication MQTT.")
+    except (OSError,KeyError,TypeError,ValueError,AttributeError) as exc:
+        report.append("Capteur sensor.cave_cuisine_bouteilles inaccessible · "+str(getattr(exc,'code','API indisponible')))
+    try:
+        data = ha_request('mcp',{'jsonrpc':'2.0','id':1,'method':'tools/list','params':{}})
+        tools = data['result']['tools']
+        scripts = [t['name'] for t in tools if t['name'].lower().startswith('script__')]
+        report.append('Scripts annoncés par /api/mcp · '+(', '.join(scripts) or 'aucun'))
+        todo = next((t for t in tools if t['name'].lower()=='todo__get_items'),{})
+        lists = todo.get('inputSchema',{}).get('properties',{}).get('todo_list',{}).get('enum',[])
+        report.append('Listes annoncées en lecture · '+(', '.join(lists) or 'non précisées'))
+    except (OSError,KeyError,TypeError,ValueError,AttributeError) as exc:
+        report.append("Catalogue MCP non vérifiable · "+str(getattr(exc,'code','API indisponible')))
+    return report
+
+
+def pending_items():
+    response = ha_request('services/todo/get_items?return_response',
+                          {'entity_id':LIST,'status':['needs_action']})
+    items = response['service_response'][LIST]['items']
     if not isinstance(items, list):
         raise ValueError()
     return items
@@ -82,7 +119,7 @@ def draft(raw):
         if not isinstance(value,str) or len(value)>3000:
             raise ValueError()
         w[key] = value.strip()
-    if not w['name'] or raw.get('operation','add') not in ('add','remove'):
+    if not w['name'] or raw.get('operation','add') != 'add':
         raise ValueError()
     w['operation'] = raw.get('operation','add')
     w['quantity'] = raw.get('quantity',1)
@@ -100,6 +137,8 @@ def draft(raw):
     if not isinstance(tags,list) or not all(t in TAGS for t in tags):
         raise ValueError()
     w['tags'] = tags
+    url = raw.get('photoUrl') or ''
+    w['photoUrl'] = url if isinstance(url,str) and url.startswith('https://') and len(url)<=2048 else ''
     w['photo'] = ''
     return w
 
@@ -110,7 +149,9 @@ def identity(w):
 def apply_basket(doc):
     for entry in doc['basket']:
         w = entry.copy()
-        operation = w.pop('operation')
+        if w.pop('operation') != 'add':
+            raise ValueError('Écarte les anciennes demandes de retrait avant validation.')
+        w.pop('photoUrl',None)
         if not w['year'] or not w['appellation'] or w['region'] not in regions or (
                 w['type'] not in ('Rouge','Blanc','Rosé','Effervescent')) or (
                 w['drinkFrom'] and w['drinkTo'] and w['drinkFrom']>w['drinkTo']):
@@ -118,11 +159,9 @@ def apply_basket(doc):
         matches = [r for r in doc['wines'] if identity(r)==identity(w)]
         if len(matches)>1:
             raise ValueError('Plusieurs références identiques pour '+w['name'])
-        if operation=='remove':
-            if not matches or matches[0]['quantity']<w['quantity']:
-                raise ValueError('Référence absente ou stock insuffisant pour '+w['name'])
-            matches[0]['quantity'] -= w['quantity']
-        elif matches:
+        if matches:
+            if w['photo'] and not matches[0].get('photo'):
+                matches[0]['photo'] = w['photo']
             matches[0]['quantity'] += w['quantity']
             if matches[0]['quantity']>9999:
                 raise ValueError('Quantité maximale dépassée.')
@@ -272,12 +311,19 @@ class Handler(BaseHTTPRequestHandler):
         if not mime: return self.reply(404,{})
         self.reply(200,(ROOT/'dist'/name).read_bytes(),mime)
     def do_POST(self):
-        if self.client_address[0]!=self.trusted or self.path not in ('/api','/basket') or self.headers.get('X-Cave')!='1':
+        if self.client_address[0]!=self.trusted or self.path not in ('/api','/basket','/preview','/diagnostic') or self.headers.get('X-Cave')!='1':
             return self.reply(403,{})
         try:
             n=int(self.headers.get('Content-Length',0))
             if not 0<n<=32*1024*1024: return self.reply(413,{})
             doc=json.loads(self.rfile.read(n))
+            if self.path=='/diagnostic':
+                return self.reply(200,diagnostics())
+            if self.path=='/preview':
+                try:
+                    return self.reply(200,{'photo':preview(doc['url'])})
+                except ValueError as exc:
+                    return self.reply(400,{'error':str(exc)})
             if self.path=='/basket':
                 try:
                     return self.reply(*basket_action(doc))

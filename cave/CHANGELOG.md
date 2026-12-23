@@ -1,3 +1,10 @@
+## 1.2.0
+
+- Panier réservé aux entrées. Écarter les anciennes demandes de retrait.
+- Aperçu et conservation locale des photos du producteur depuis une adresse HTTPS.
+- Diagnostic SQLite, capteur MQTT et catalogue MCP dans Données.
+- Copie de l’inventaire sans photos ni notes.
+
 ## 1.1.0
 
 - Panier persistant pour les entrées et sorties proposées depuis ChatGPT.

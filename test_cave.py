@@ -23,7 +23,7 @@ class TestCave(unittest.TestCase):
         self.assertEqual(status,r.status)
         body=r.read()
         c.close()
-        if path in ('/api','/basket'): return json.loads(body)
+        if path in ('/api','/basket','/preview','/diagnostic'): return json.loads(body)
     def test_inventory(self):
         d=self.request()
         self.assertEqual((40,8),(len(d['wines']),len(d['recipes'])))
@@ -77,14 +77,15 @@ class TestCave(unittest.TestCase):
             post('discard',6,id=card['id'])
             self.assertEqual(post('sync',7)['basket'],[])
         post('paste',7,wine=wine)
-        post('paste',8,wine=dict(wine,operation='remove',quantity=6))
+        post('paste',8,400,wine=dict(wine,operation='remove',quantity=6))
+        post('paste',8,wine=dict(wine,quantity=9999))
         post('confirm',9,400)
         self.assertEqual(self.request()['wines'],saved['wines'])
         self.assertEqual(len(self.request()['basket']),2)
         post('edit',9,id=self.request()['basket'][1]['id'],wine=dict(wine,quantity=1))
         merged = post('confirm',10)
         self.assertEqual(len(merged['wines']),41)
-        self.assertEqual(merged['wines'][-1]['quantity'],4)
+        self.assertEqual(merged['wines'][-1]['quantity'],6)
         post('paste',11,400,wine=dict(wine,quantity=-1))
         post('paste',11,wine={'name':'Inconnu'})
         post('confirm',12,400)
@@ -92,5 +93,50 @@ class TestCave(unittest.TestCase):
             post('sync',12,503)
         self.assertEqual(self.request()['rev'],12)
         self.request({'action':'confirm','rev':12},403,'/basket',{})
+
+    def test_photo(self):
+        from cave import photos
+        from io import BytesIO
+        from unittest.mock import patch
+        from PIL import Image
+        data = BytesIO()
+        Image.new('RGBA',(480,1200)).save(data,'PNG')
+        url = 'https://producer.example/photo.png'
+        with patch.object(photos,'download',return_value=data.getvalue()):
+            photo = self.request({'url':url},path='/preview')['photo']
+        self.assertTrue(photo.startswith('data:image/jpeg;base64,'))
+        for invalid in ['https://localhost/a','http://example.org','https://127.0.0.1/',
+                        'https://10.0.0.1/a','https://[::1]/','https://169.254.169.254/']:
+            self.request({'url':invalid},400,'/preview')
+        with patch.object(photos,'download',return_value=b'<!doctype html>'):
+            self.request({'url':url},400,'/preview')
+        wine = dict(name='Exemple',appellation='Minervois',region='languedoc',
+                    type='Rouge',year=2022,quantity=1,photoUrl=url)
+        entry = self.request(dict(action='paste',wine=wine,rev=1),path='/basket')['basket'][0]
+        self.assertEqual(entry['photoUrl'],url)
+        self.request(dict(action='edit',wine=dict(entry,photo=photo),id=entry['id'],rev=2),path='/basket')
+        self.assertEqual(len(app.read()['wines']),40)
+        self.request(dict(action='confirm',rev=3),path='/basket')
+        app.init()
+        last = app.read()['wines'][-1]
+        self.assertEqual(last['photo'],photo)
+        self.assertNotIn('photoUrl',last)
+        self.assertNotIn(photo,json.dumps(list(app.messages([last]))))
+
+    def test_diagnostic(self):
+        from unittest.mock import patch
+        attrs = next(app.messages(app.read()['wines']))[3]
+        tools = [{'name':'script__consulter_cave'}, {'name':'todo__get_items',
+                 'inputSchema':{'properties':{'todo_list':{'enum':['Cave Cuisine']}}}}]
+        with patch.object(app,'ha_request',side_effect=[{'state':'86','attributes':attrs},
+                                                       {'result':{'tools':tools}}]) as api:
+            report = self.request({'check':1},path='/diagnostic')
+            self.assertIn('identique',report[2])
+            self.assertIn('consulter_cave',report[3])
+            self.assertIn('Cave Cuisine',report[4])
+            self.assertEqual(api.call_args.args[1]['method'],'tools/list')
+        with patch.object(app,'ha_request',side_effect=OSError):
+            self.assertIn('inaccessible',app.diagnostics()[1])
+        self.assertEqual(app.read()['rev'],1)
 
 if __name__=='__main__':unittest.main()

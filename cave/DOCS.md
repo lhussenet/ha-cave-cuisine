@@ -1,4 +1,4 @@
-# Cave & Cuisine 1.1.0
+# Cave & Cuisine 1.2.0
 
 Application Home Assistant OS pour Raspberry Pi 64 bits (aarch64) et amd64. Base SQLite partagée dans /data/cave.sqlite. Interface via Ingress sans port public. Les photos et notes ne sont pas publiées sur MQTT. Les lecteurs MQTT autorisés et les utilisateurs HA ayant accès aux capteurs voient les vins. Les utilisateurs ayant accès à l’application partagent les mêmes droits de modification.
 
@@ -27,19 +27,43 @@ entity: sensor.cave_cuisine_bouteilles
 
 Élargir la section pour afficher les deux colonnes au-delà de 720 px. En dessous, la liste passe sous la carte. Option facultative pour sélectionner au départ la Bourgogne, ajouter la ligne `region: bourgogne`. Toucher une région filtre la liste. Toucher un vin affiche son domaine. Pour sortir une bouteille, ouvrir la fiche dans l’application complète. La carte du tableau de bord est en lecture seule.
 
-## Utiliser le serveur MCP Home Assistant déjà connecté
+## Consulter la cave depuis ChatGPT
 
-Dans Paramètres → Assistants vocaux → Exposer, autoriser pour Assist le capteur total et les capteurs individuels de l’appareil Cave & Cuisine que vous souhaitez rendre visibles. Le nom de chaque capteur indique l’appellation, le millésime, la couleur et la cuvée. Son état indique le nombre de bouteilles. Vérifier les nouvelles références après ajout. Ne pas compter sur la transmission des attributs détaillés du seul capteur total.
+Dans **Données → Tester la communication**, comparer le stock SQLite avec le capteur `sensor.cave_cuisine_bouteilles` et le contenu de son attribut `vins`. Le diagnostic demande aussi le catalogue `tools/list` au serveur local `/api/mcp` sans exécuter de script. L’identité du Supervisor et l’adresse du serveur peuvent différer de celles du connecteur ChatGPT. Un refus de cette requête ne démontre pas une panne du connecteur.
 
-Dans ChatGPT, sélectionner le plugin Home Assistant existant et demander « Consulte les capteurs de ma cave. Combien reste-t-il de Minervois 2022 ? ». La démonstration prévoit deux bouteilles. Demander ensuite « Parmi les vins en stock que tu vois, lequel choisir pour un cassoulet ? ». Vérifier le résultat après une modification dans l’application. Cette intégration ne crée aucun serveur MCP supplémentaire et ne fournit aucune commande de modification du stock via MCP.
+- Si le capteur est introuvable, vérifier son identifiant dans les États et la publication MQTT.
+- Si le stock est identique, la chaîne SQLite → MQTT → Home Assistant fonctionne. [GetLiveContext](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/homeassistant/llm.py#L106) filtre les attributs et omet `vins`. Il ignore aussi les scripts qui disposent de leurs [propres outils](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/script/llm.py).
+- Pour lire toutes les références sans exposer chaque bouteille, exposer à Assist un seul script de consultation renvoyant une réponse. Conserver celui déjà installé s’il fonctionne. Exemple à coller dans l’éditeur YAML d’un nouveau script uniquement si nécessaire.
+
+```yaml
+alias: Consulter la cave
+description: Renvoie les vins en stock et le nombre de bouteilles par référence.
+sequence:
+  - variables:
+      inventaire:
+        total: "{{ states('sensor.cave_cuisine_bouteilles') }}"
+        vins: "{{ state_attr('sensor.cave_cuisine_bouteilles', 'vins') }}"
+  - stop: Inventaire de la cave
+    response_variable: inventaire
+mode: single
+```
+
+- Si le script manque dans le catalogue local, vérifier l’exposition à Assist, l’API choisie par le serveur MCP et le mode lecture seule qui peut écarter des scripts. Si le script est annoncé localement mais absent dans ChatGPT, comparer le serveur et le compte utilisés, puis actualiser les outils du connecteur et refaire le test dans une nouvelle conversation.
+- En dépannage, **Copier l’inventaire** prépare un texte à coller dans ChatGPT, limité aux vins disponibles, sans photos ni notes.
+
+## Photos des producteurs
+
+La consigne du panier demande à ChatGPT de chercher une photo correspondant à la cuvée et au millésime. Si elle est vérifiée, le champ facultatif `photoUrl` contient son adresse directe HTTPS. Dans **Vérifier et modifier**, contrôler le domaine, toucher **Charger l’image**, vérifier l’aperçu puis enregistrer la fiche. Le serveur contacte alors le site indiqué, qui voit son adresse IP publique. Le panier conserve la copie locale et la validation la transfère à la cave. Une photo existante est préservée lors d’un ajout de quantité. Pour la remplacer, modifier la fiche dans la cave.
+
+Les adresses publiques IPv4 sur le port HTTPS standard sont acceptées sans redirection. Limites de 5 Mio et 12 mégapixels en JPEG, PNG ou WebP. La copie JPEG est réduite à 900 pixels maximum. Si le site bloque le téléchargement ou si le millésime diffère, sélectionner la photo locale. Le connecteur transmet du texte, la photo déposée dans ChatGPT n’est pas automatiquement jointe.
 
 ## Panier de photos ChatGPT
 
-1. Dans Home Assistant, actualiser les dépôts de la boutique des applications, sauvegarder puis mettre à jour Cave & Cuisine en 1.1.0. Accepter le nouvel accès à l’API Home Assistant et redémarrer l’application. Le serveur lit uniquement les tâches en attente de la liste dédiée via le Supervisor. Le jeton reste sur le Raspberry Pi.
+1. Dans Home Assistant, actualiser les dépôts de la boutique des applications, sauvegarder puis mettre à jour Cave & Cuisine en 1.2.0. Accepter le nouvel accès à l’API Home Assistant et redémarrer l’application. Pour le panier, le serveur lit les tâches en attente de la liste dédiée via le Supervisor. Le jeton reste sur le Raspberry Pi.
 2. Dans Paramètres → Appareils et services → Ajouter une intégration, choisir **Local to-do** (liste de tâches locale). Nommer la liste **Cave Cuisine** et vérifier son identifiant **todo.cave_cuisine**. Exposer cette liste à Assist dans Paramètres → Assistants vocaux → Exposer. Aucune exposition des bouteilles ni configuration MQTT nécessaire pour le panier. Les personnes ayant accès à cette liste voient les fiches envoyées.
-3. Dans l’application, ouvrir **Panier → Copier la consigne ChatGPT**. Dans une conversation avec le connecteur Home Assistant actif, joindre la photo de l’étiquette, coller la consigne et préciser la quantité et le mouvement. Exemple « Ajoute trois bouteilles au panier ». Pour un retrait, préciser « Retire une bouteille via le panier ».
-4. Rouvrir l’application ou toucher **Panier → Actualiser**. Vérifier les fiches, corriger les champs manquants ou écarter une proposition. La photo originale reste dans ChatGPT. Pour la joindre à une nouvelle référence, utiliser le champ photo du formulaire. **Valider le panier** puis confirmer pour appliquer tous les mouvements ensemble. Un retrait impossible bloque le lot entier. Une référence à zéro est conservée.
-5. Le nom, l’appellation, le millésime, la région et le type identifient le vin (casse et espaces normalisés). En cas de correspondance, seule la quantité de la fiche existante change. Vérifier les variantes orthographiques avant validation. Les vins sans millésime ne sont pas pris en charge.
+3. Dans l’application, ouvrir **Panier → Copier la consigne ChatGPT**. Dans une conversation avec le connecteur Home Assistant actif, joindre la photo de l’étiquette, coller la consigne et préciser la quantité. Exemple « Ajoute trois bouteilles au panier ». Les retraits se font depuis la fiche en cave.
+4. Rouvrir l’application ou toucher **Panier → Actualiser**. Vérifier les fiches, corriger les champs manquants ou écarter une proposition. La photo originale reste dans ChatGPT. Pour la joindre à une nouvelle référence, utiliser le champ photo du formulaire. **Valider le panier** puis confirmer pour ajouter les bouteilles. Écarter les retraits restés dans un ancien panier avant validation.
+5. Le nom, l’appellation, le millésime, la région et le type identifient le vin (casse et espaces normalisés). En cas de correspondance, la quantité augmente et une photo manquante peut être complétée. Vérifier les variantes orthographiques avant validation. Les vins sans millésime ne sont pas pris en charge.
 
 Chaque tâche importée est mémorisée par son identifiant dans SQLite, même après validation ou abandon. Cocher ou archiver les tâches dans Home Assistant après apparition dans le panier. Une correction se fait dans le panier. Deux tâches distinctes comptent pour deux mouvements. La sauvegarde JSON de la collection exclut le panier et son historique. Utiliser une sauvegarde de l’application Home Assistant pour les conserver.
 
@@ -51,10 +75,10 @@ Utiliser l’action d’ajout à la liste **Cave Cuisine** avec un seul intitul�
 CAVE1 {"operation":"add","name":"Domaine exemple","appellation":"Minervois","region":"languedoc","type":"Rouge","year":2022,"quantity":3,"tags":["canard"],"notes":"Accord suggéré avec un cassoulet"}
 ```
 
-Utiliser `remove` pour un retrait. Nom obligatoire, quantité entière positive (1 par défaut). Champs facultatifs supplémentaires `grapes`, `aromas`, `drinkFrom`, `drinkTo`. Années en nombres entiers. Laisser vides les informations inconnues et distinguer les suggestions de dégustation des mentions lues. La consigne intégrée fournit les valeurs admises pour les régions, les types et les accords. Le panier ne déclenche aucun appel OpenAI depuis Home Assistant.
+Seule l’opération `add` est acceptée. Nom obligatoire, quantité entière positive (1 par défaut). Champs facultatifs supplémentaires `grapes`, `aromas`, `drinkFrom`, `drinkTo`. Années en nombres entiers. Laisser vides les informations inconnues et distinguer les suggestions de dégustation des mentions lues. La consigne intégrée fournit les valeurs admises pour les régions, les types et les accords. Le panier ne déclenche aucun appel OpenAI depuis Home Assistant.
 
 ## Diagnostic
 
 - Si les capteurs manquent, vérifier le journal du module, le service MQTT du Supervisor et la découverte MQTT. Attendre la ligne « MQTT : stock publié ». Les messages de découverte et de stock sont conservés par le courtier. En cas de retrait définitif, exporter la collection avant de la vider et retirer les entités restantes du courtier.
 - Si la carte est inconnue, vérifier la ressource et recharger le navigateur. Après mise à jour, recopier le JS et changer son paramètre de version.
-- Pour les tests hors HA, lancer `python3 test_cave.py`, `node test_card.cjs` et `node test_basket.cjs` à la racine. Les tests simulent Ingress et les données de capteurs. Ils ne nécessitent ni jeton ni accès à la maison.
+- Pour les tests hors HA avec Pillow installé, lancer `python3 test_cave.py`, `node test_card.cjs` et `node test_basket.cjs` à la racine. Les tests simulent Ingress et les données de capteurs. Ils ne nécessitent ni jeton ni accès à la maison.

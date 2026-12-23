@@ -7,3 +7,6 @@
 .draft p{line-height:1.5;margin:8px 0}
 .draft b{color:#365444;font-size:.9rem}
 .draft .top-actions{margin-top:12px}
+.draft-photo{float:left;width:76px;height:114px;object-fit:contain;background:white;margin-right:18px;border-radius:8px}
+.draft{display:flow-root}
+#report{white-space:pre-line;overflow-wrap:anywhere;line-height:1.75}
