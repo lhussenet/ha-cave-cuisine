@@ -23,7 +23,7 @@ class TestCave(unittest.TestCase):
         self.assertEqual(status,r.status)
         body=r.read()
         c.close()
-        if path=='/api': return json.loads(body)
+        if path in ('/api','/basket'): return json.loads(body)
     def test_inventory(self):
         d=self.request()
         self.assertEqual((40,8),(len(d['wines']),len(d['recipes'])))
@@ -42,4 +42,55 @@ class TestCave(unittest.TestCase):
         self.request(d,403,headers={})
         for path in ['/','/app.js','/cave-card.js','/recipes.jpg']: self.request(path=path)
         self.request(path='/../server.py',status=404)
+
+    def test_basket(self):
+        from unittest.mock import patch
+        from io import BytesIO
+        doc = self.request()
+        wine = dict(name='Domaine de test',appellation='Minervois',region='languedoc',
+                    type='Rouge',year=2022,quantity=3,tags=['canard'])
+        items = [{'summary':'CAVE1 '+json.dumps(wine),'uid':'a'},
+                 {'summary':'CAVE1 {','uid':'b'}]
+        body = {'service_response':{app.LIST:{'items':items}}}
+        def fetch(req,timeout):
+            self.assertEqual(json.loads(req.data)['entity_id'],'todo.cave_cuisine')
+            self.assertEqual(req.get_header('Authorization'),'Bearer test')
+            return BytesIO(json.dumps(body).encode())
+        def post(action,rev,status=200,**fields):
+            return self.request(dict(action=action,rev=rev,**fields),status,'/basket')
+        with patch.dict(os.environ,SUPERVISOR_TOKEN='test'),patch.object(app.urllib.request,'urlopen',fetch):
+            result = post('sync',1)
+            self.assertEqual(result['skipped'],1)
+            self.assertEqual(self.request()['wines'],doc['wines'])
+            ident = result['basket'][0]['id']
+            app.init()
+            self.assertEqual(post('sync',2),result)
+            self.request(dict(doc,rev=2,basket=[]))
+            self.assertEqual(len(self.request()['basket']),1)
+            post('edit',3,id=ident,wine=dict(wine,quantity=2))
+            post('confirm',3,409)
+            saved = post('confirm',4)
+            self.assertEqual(saved['wines'][-1]['quantity'],2)
+            self.assertEqual(post('sync',5)['basket'],[])
+            items[0]['uid']='new'
+            card = post('sync',5)['basket'][0]
+            post('discard',6,id=card['id'])
+            self.assertEqual(post('sync',7)['basket'],[])
+        post('paste',7,wine=wine)
+        post('paste',8,wine=dict(wine,operation='remove',quantity=6))
+        post('confirm',9,400)
+        self.assertEqual(self.request()['wines'],saved['wines'])
+        self.assertEqual(len(self.request()['basket']),2)
+        post('edit',9,id=self.request()['basket'][1]['id'],wine=dict(wine,quantity=1))
+        merged = post('confirm',10)
+        self.assertEqual(len(merged['wines']),41)
+        self.assertEqual(merged['wines'][-1]['quantity'],4)
+        post('paste',11,400,wine=dict(wine,quantity=-1))
+        post('paste',11,wine={'name':'Inconnu'})
+        post('confirm',12,400)
+        with patch.object(app,'pending_items',side_effect=OSError):
+            post('sync',12,503)
+        self.assertEqual(self.request()['rev'],12)
+        self.request({'action':'confirm','rev':12},403,'/basket',{})
+
 if __name__=='__main__':unittest.main()

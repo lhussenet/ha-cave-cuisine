@@ -1,5 +1,5 @@
 """Home Assistant Ingress application. No network listener outside Ingress."""
-import json, os, re, sqlite3, threading, time, urllib.request, hashlib
+import uuid, json, os, re, sqlite3, threading, time, urllib.request, hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -25,7 +25,7 @@ def read():
         rev,body=c.execute("SELECT rev,body FROM cave WHERE id=1").fetchone()
     return dict(json.loads(body),rev=rev)
 
-def write(doc):
+def write(doc, internal=False):
     for key in ("wines","recipes"):
         rows=doc[key]
         if not isinstance(rows,list) or len({r['id'] for r in rows})!=len(rows):
@@ -44,12 +44,144 @@ def write(doc):
                     raise ValueError()
             elif not all(isinstance(r[k],str) for k in ('ingredients','steps')):
                 raise ValueError()
-    body=json.dumps({k:doc[k] for k in ("wines","recipes")},ensure_ascii=False)
+    state = doc if internal else read()
+    if state['rev']!=doc['rev']:
+        return False
+    body=json.dumps(dict(wines=doc['wines'],recipes=doc['recipes'],
+                         basket=state.get('basket',[]),seen=state.get('seen',[])),ensure_ascii=False)
     with sqlite3.connect(DB) as c:
         if not c.execute("UPDATE cave SET rev=rev+1,body=? WHERE id=1 AND rev=?",(body,doc['rev'])).rowcount:
             return False
     changed.set()
     return True
+
+LIST = 'todo.cave_cuisine'
+TAGS = {'boeuf','canard','agneau','volaille','poisson','fruits de mer','fromage',
+        'champignon','charcuterie','apero','epice','veau'}
+
+def pending_items():
+    token = os.environ.get('SUPERVISOR_TOKEN')
+    if not token:
+        raise OSError()
+    req = urllib.request.Request(
+        'http://supervisor/core/api/services/todo/get_items?return_response',
+        data=json.dumps({'entity_id': LIST, 'status': ['needs_action']}).encode(),
+        headers={'Authorization': 'Bearer '+token, 'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=4) as response:
+        items = json.load(response)['service_response'][LIST]['items']
+    if not isinstance(items, list):
+        raise ValueError()
+    return items
+
+def draft(raw):
+    if not isinstance(raw,dict):
+        raise ValueError()
+    w = {}
+    for key in ('name','appellation','region','type','grapes','aromas','notes'):
+        value = raw.get(key) or ''
+        if not isinstance(value,str) or len(value)>3000:
+            raise ValueError()
+        w[key] = value.strip()
+    if not w['name'] or raw.get('operation','add') not in ('add','remove'):
+        raise ValueError()
+    w['operation'] = raw.get('operation','add')
+    w['quantity'] = raw.get('quantity',1)
+    if type(w['quantity']) is not int or not 1<=w['quantity']<=9999:
+        raise ValueError()
+    for key in ('year','drinkFrom','drinkTo'):
+        v = raw.get(key)
+        if v in (None,''):
+            w[key] = ''
+        elif type(v) is int and 1900<=v<=2100:
+            w[key] = v
+        else:
+            raise ValueError()
+    tags = raw.get('tags') or []
+    if not isinstance(tags,list) or not all(t in TAGS for t in tags):
+        raise ValueError()
+    w['tags'] = tags
+    w['photo'] = ''
+    return w
+
+def identity(w):
+    return tuple(' '.join(str(w[k]).casefold().split())
+                 for k in ('name','appellation','year','region','type'))
+
+def apply_basket(doc):
+    for entry in doc['basket']:
+        w = entry.copy()
+        operation = w.pop('operation')
+        if not w['year'] or not w['appellation'] or w['region'] not in regions or (
+                w['type'] not in ('Rouge','Blanc','Rosé','Effervescent')) or (
+                w['drinkFrom'] and w['drinkTo'] and w['drinkFrom']>w['drinkTo']):
+            raise ValueError('Complète les fiches avant validation.')
+        matches = [r for r in doc['wines'] if identity(r)==identity(w)]
+        if len(matches)>1:
+            raise ValueError('Plusieurs références identiques pour '+w['name'])
+        if operation=='remove':
+            if not matches or matches[0]['quantity']<w['quantity']:
+                raise ValueError('Référence absente ou stock insuffisant pour '+w['name'])
+            matches[0]['quantity'] -= w['quantity']
+        elif matches:
+            matches[0]['quantity'] += w['quantity']
+            if matches[0]['quantity']>9999:
+                raise ValueError('Quantité maximale dépassée.')
+        else:
+            doc['wines'].append(w)
+    doc['basket'] = []
+
+def basket_action(req):
+    doc = read()
+    if doc['rev']!=req['rev']:
+        return 409, {}
+    rows = doc.setdefault('basket',[])
+    action = req['action']
+    skipped = 0
+    if action=='sync':
+        try:
+            items = pending_items()
+        except (OSError,ValueError,TypeError,KeyError):
+            return 503, {}
+        seen = set(doc.get('seen',[]))
+        for item in items:
+            try:
+                uid, summary = item['uid'], item['summary'].strip()
+                if not uid or uid in seen:
+                    continue
+                if not summary.startswith('CAVE1 ') or len(summary)>16000:
+                    raise ValueError()
+                wine = draft(json.loads(summary[6:]))
+                rows.append(dict(wine,id=uuid.uuid4().hex))
+                seen.add(uid)
+            except (KeyError,ValueError,TypeError,AttributeError,RecursionError):
+                skipped += 1
+        if len(seen)==len(doc.get('seen',[])):
+            return 200, dict(rev=doc['rev'],basket=rows,skipped=skipped)
+        doc['seen'] = sorted(seen)
+    elif action=='paste':
+        rows.append(dict(draft(req['wine']),id=uuid.uuid4().hex))
+    elif action in ('discard','edit'):
+        old = next((w for w in rows if w['id']==req['id']),None)
+        if not old:
+            raise ValueError()
+        if action=='discard':
+            rows.remove(old)
+        else:
+            w = draft(dict(req['wine'],operation=old['operation']))
+            photo = req['wine'].get('photo','')
+            if photo and not re.fullmatch(r'data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+',photo):
+                raise ValueError()
+            old.update(w,photo=photo)
+    elif action=='confirm' and rows:
+        apply_basket(doc)
+    else:
+        raise ValueError()
+    if not write(doc, internal=True):
+        return 409, {}
+    result = dict(rev=doc['rev']+1,basket=doc['basket'],skipped=skipped)
+    if action=='confirm':
+        result['wines'] = doc['wines']
+    return 200, result
 
 def messages(wines):
     total=sum(w['quantity'] for w in wines)
@@ -140,12 +272,17 @@ class Handler(BaseHTTPRequestHandler):
         if not mime: return self.reply(404,{})
         self.reply(200,(ROOT/'dist'/name).read_bytes(),mime)
     def do_POST(self):
-        if self.client_address[0]!=self.trusted or self.path!='/api' or self.headers.get('X-Cave')!='1':
+        if self.client_address[0]!=self.trusted or self.path not in ('/api','/basket') or self.headers.get('X-Cave')!='1':
             return self.reply(403,{})
         try:
             n=int(self.headers.get('Content-Length',0))
             if not 0<n<=32*1024*1024: return self.reply(413,{})
             doc=json.loads(self.rfile.read(n))
+            if self.path=='/basket':
+                try:
+                    return self.reply(*basket_action(doc))
+                except ValueError as exc:
+                    return self.reply(400,{'error':str(exc)})
             if not write(doc): return self.reply(409,{})
             self.reply(200,{'rev':doc['rev']+1})
         except (ValueError,TypeError,KeyError,AttributeError):
