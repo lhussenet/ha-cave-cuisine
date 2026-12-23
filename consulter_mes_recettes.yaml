@@ -1,0 +1,10 @@
+alias: Consulter mes recettes
+description: Liste les recettes de Cave et Cuisine avec les ingrédients, les temps, les étapes et jusqu’à trois vins en stock par plat. Pour ajouter une recette, utiliser la liste Cave Cuisine avec le préfixe RECETTE1 et un objet JSON compact contenant name, servings, prep, cook, ingredients, steps et tags.
+mode: parallel
+sequence:
+  - variables:
+      carnet:
+        disponible: "{{ has_value('sensor.cave_cuisine_recettes') and state_attr('sensor.cave_cuisine_recettes', 'recettes') is not none }}"
+        recettes: "{{ state_attr('sensor.cave_cuisine_recettes', 'recettes') if has_value('sensor.cave_cuisine_recettes') else [] }}"
+  - stop: Carnet de recettes
+    response_variable: carnet

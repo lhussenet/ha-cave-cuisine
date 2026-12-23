@@ -5,8 +5,10 @@ from pathlib import Path
 
 if __package__:
     from .photos import preview
+    from .cookbook import import_recipes, recommendations, recipe_sensor
 else:
     from photos import preview
+    from cookbook import import_recipes, recommendations, recipe_sensor
 
 ROOT = Path(__file__).parent
 DATA = Path(os.getenv("CAVE_DATA","/data"))
@@ -169,6 +171,26 @@ def apply_basket(doc):
             doc['wines'].append(w)
     doc['basket'] = []
 
+def sync_recipes():
+    items = pending_items()
+    if not any(isinstance(i,dict) and str(i.get('summary','')).strip().startswith('RECETTE1 ') for i in items):
+        return 0,0
+    doc = read()
+    added,skipped = import_recipes(doc,items)
+    if added and not write(doc, internal=True):
+        raise OSError('Concurrent update')
+    return added,skipped
+
+def recipe_worker():
+    while True:
+        try:
+            added,_ = sync_recipes()
+            if added:
+                print('Recettes ajoutées',added)
+        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+            pass
+        time.sleep(60)
+
 def basket_action(req):
     doc = read()
     if doc['rev']!=req['rev']:
@@ -185,7 +207,7 @@ def basket_action(req):
         for item in items:
             try:
                 uid, summary = item['uid'], item['summary'].strip()
-                if not uid or uid in seen:
+                if not uid or uid in seen or summary.startswith('RECETTE1 '):
                     continue
                 if not summary.startswith('CAVE1 ') or len(summary)>16000:
                     raise ValueError()
@@ -220,6 +242,7 @@ def basket_action(req):
     result = dict(rev=doc['rev']+1,basket=doc['basket'],skipped=skipped)
     if action=='confirm':
         result['wines'] = doc['wines']
+        result['pairings'] = recommendations(doc)
     return 200, result
 
 def messages(wines):
@@ -267,7 +290,8 @@ def mqtt_worker():
                 if not client.is_connected(): raise ConnectionError()
                 if not changed.is_set(): continue
                 changed.clear()
-                items=list(messages(read()['wines']))
+                doc=read()
+                items=list(messages(doc['wines']))+[recipe_sensor(doc)]
                 keys={row[0] for row in items}
                 for key in old-keys:
                     send('homeassistant/sensor/cave_cuisine/'+key+'/config','')
@@ -306,17 +330,25 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.client_address[0]!=self.trusted: return self.reply(403,{})
         name=self.path.split('?')[0].removeprefix('/') or 'index.html'
-        if name=='api': return self.reply(200,read())
+        if name=='api':
+            doc=read()
+            return self.reply(200,dict(doc,pairings=recommendations(doc)))
         mime={'index.html':'text/html; charset=utf-8','recipes.jpg':'image/jpeg','style.css':'text/css','app.js':'text/javascript','data.js':'text/javascript','cave-card.js':'text/javascript'}.get(name)
         if not mime: return self.reply(404,{})
         self.reply(200,(ROOT/'dist'/name).read_bytes(),mime)
     def do_POST(self):
-        if self.client_address[0]!=self.trusted or self.path not in ('/api','/basket','/preview','/diagnostic') or self.headers.get('X-Cave')!='1':
+        if self.client_address[0]!=self.trusted or self.path not in ('/api','/basket','/preview','/diagnostic','/recipes-sync') or self.headers.get('X-Cave')!='1':
             return self.reply(403,{})
         try:
             n=int(self.headers.get('Content-Length',0))
             if not 0<n<=32*1024*1024: return self.reply(413,{})
             doc=json.loads(self.rfile.read(n))
+            if self.path=='/recipes-sync':
+                try:
+                    added,skipped=sync_recipes()
+                except (OSError,ValueError,KeyError,TypeError):
+                    return self.reply(503,{})
+                return self.reply(200,dict(added=added,skipped=skipped))
             if self.path=='/diagnostic':
                 return self.reply(200,diagnostics())
             if self.path=='/preview':
@@ -330,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     return self.reply(400,{'error':str(exc)})
             if not write(doc): return self.reply(409,{})
-            self.reply(200,{'rev':doc['rev']+1})
+            self.reply(200,{'rev':doc['rev']+1,'pairings':recommendations(doc)})
         except (ValueError,TypeError,KeyError,AttributeError):
             self.reply(400,{})
         except sqlite3.Error:
@@ -338,5 +370,6 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__=='__main__':
     init()
+    threading.Thread(target=recipe_worker,daemon=True).start()
     if options.get('mqtt',True): threading.Thread(target=mqtt_worker,daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0',8099),Handler).serve_forever()

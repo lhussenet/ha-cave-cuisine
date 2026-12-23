@@ -10,3 +10,5 @@
 .draft-photo{float:left;width:76px;height:114px;object-fit:contain;background:white;margin-right:18px;border-radius:8px}
 .draft{display:flow-root}
 #report{white-space:pre-line;overflow-wrap:anywhere;line-height:1.75}
+.pairing{line-height:1.55;color:#354b41;font-size:.95rem;margin-bottom:12px}
+.pairing b{display:inline-block;text-align:center;background:#78384a;color:white;border-radius:50%;width:26px;line-height:26px;margin-right:5px}

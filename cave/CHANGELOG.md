@@ -1,3 +1,9 @@
+## 1.3.0
+
+- Carnet en lecture via MQTT et script Consulter mes recettes. Les textes et les accords sont publiés sans les photos.
+- Ajout direct de recettes depuis la liste Cave Cuisine, sans modification du stock.
+- Trois accords expliqués au maximum par recette, recalculés selon le stock.
+
 ## 1.2.0
 
 - Panier réservé aux entrées. Écarter les anciennes demandes de retrait.

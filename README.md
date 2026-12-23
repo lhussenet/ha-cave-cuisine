@@ -1,4 +1,4 @@
-# Cave & Cuisine 1.2.0
+# Cave & Cuisine 1.3.0
 
 Application Home Assistant OS pour Raspberry Pi 64 bits (aarch64) et amd64. Base SQLite partagée dans /data/cave.sqlite. Interface via Ingress sans port public. Les photos et notes ne sont pas publiées sur MQTT. Les lecteurs MQTT autorisés et les utilisateurs HA ayant accès aux capteurs voient les vins. Les utilisateurs ayant accès à l’application partagent les mêmes droits de modification.
 
@@ -26,6 +26,26 @@ entity: sensor.cave_cuisine_bouteilles
 ```
 
 Élargir la section pour afficher les deux colonnes au-delà de 720 px. En dessous, la liste passe sous la carte. Option facultative pour sélectionner au départ la Bourgogne, ajouter la ligne `region: bourgogne`. Toucher une région filtre la liste. Toucher un vin affiche son domaine. Pour sortir une bouteille, ouvrir la fiche dans l’application complète. La carte du tableau de bord est en lecture seule.
+
+## Carnet de recettes depuis ChatGPT
+
+La version 1.3.0 publie sur le courtier MQTT un capteur `sensor.cave_cuisine_recettes`. Son état indique le nombre de recettes. L’attribut `recettes` contient les titres, les quantités de personnes, les durées, les ingrédients, les étapes et jusqu’à trois accords avec les vins disponibles. Les photos et notes personnelles sont exclues. Les lecteurs autorisés du sujet MQTT retenu `cave_cuisine/recettes/details` et du capteur ont accès aux textes. Limiter les droits de lecture du courtier. Pour un grand carnet, exclure ce capteur de Recorder si nécessaire.
+
+### Lecture
+
+Dans Paramètres → Automatisations et scènes → Scripts, créer un script vide et copier [consulter_mes_recettes.yaml](https://github.com/lhussenet/ha-cave-cuisine/blob/main/consulter_mes_recettes.yaml) dans son éditeur YAML. Vérifier le nom réel du capteur, enregistrer puis exposer le script à Assist. Dans ChatGPT, actualiser les outils de l’application Home Assistant. Demander « Consulte mes recettes et propose les trois vins pour le plat de mon choix ». Une réponse indisponible ne signifie pas que le carnet est vide.
+
+### Ajout direct
+
+Les utilisateurs autorisés à écrire dans la liste locale **Cave Cuisine** peuvent ajouter des recettes. ChatGPT envoie un élément par recette via l’action d’ajout de la liste, avec le préfixe `RECETTE1 ` et un JSON compact sur une seule ligne. Exemple de format fictif à adapter avant envoi.
+
+```text
+RECETTE1 {"name":"Tartines de chèvre","servings":2,"prep":5,"cook":5,"ingredients":"2 tranches de pain\\n80 g de chèvre","steps":"Répartir le fromage sur le pain.\\nGratiner 5 min sous le gril.","tags":["fromage","apero"]}
+```
+
+Utiliser des minutes entières pour prep et cook, des retours à la ligne JSON pour les ingrédients et les étapes et au moins un tag parmi boeuf, veau, canard, volaille, agneau, poisson, fruits de mer, fromage, champignon, charcuterie, apero, epice. Indiquer la protéine principale en premier. Le serveur lit la liste chaque minute. **Mes recettes → Actualiser** déclenche une lecture immédiate. Vérifier la présence de la recette avant de cocher la tâche. Une tâche déjà importée, un titre en double ou une fiche invalide ne remplace jamais une recette. Les ajouts n’utilisent pas le panier et ne modifient pas le stock.
+
+La sélection locale privilégie la famille principale, les autres accords étiquetés, le style du vin selon le plat et la période de dégustation indicative. Elle est recalculée après modification des recettes ou du stock. Les bouteilles à zéro sont exclues. Les propositions restent indicatives et peuvent être moins de trois.
 
 ## Consulter la cave depuis ChatGPT
 
@@ -59,7 +79,7 @@ Les adresses publiques IPv4 sur le port HTTPS standard sont acceptées sans redi
 
 ## Panier de photos ChatGPT
 
-1. Dans Home Assistant, actualiser les dépôts de la boutique des applications, sauvegarder puis mettre à jour Cave & Cuisine en 1.2.0. Accepter le nouvel accès à l’API Home Assistant et redémarrer l’application. Pour le panier, le serveur lit les tâches en attente de la liste dédiée via le Supervisor. Le jeton reste sur le Raspberry Pi.
+1. Dans Home Assistant, actualiser les dépôts de la boutique des applications, sauvegarder puis mettre à jour Cave & Cuisine en 1.3.0. Accepter le nouvel accès à l’API Home Assistant et redémarrer l’application. Pour le panier, le serveur lit les tâches en attente de la liste dédiée via le Supervisor. Le jeton reste sur le Raspberry Pi.
 2. Dans Paramètres → Appareils et services → Ajouter une intégration, choisir **Local to-do** (liste de tâches locale). Nommer la liste **Cave Cuisine** et vérifier son identifiant **todo.cave_cuisine**. Exposer cette liste à Assist dans Paramètres → Assistants vocaux → Exposer. Aucune exposition des bouteilles ni configuration MQTT nécessaire pour le panier. Les personnes ayant accès à cette liste voient les fiches envoyées.
 3. Dans l’application, ouvrir **Panier → Copier la consigne ChatGPT**. Dans une conversation avec le connecteur Home Assistant actif, joindre la photo de l’étiquette, coller la consigne et préciser la quantité. Exemple « Ajoute trois bouteilles au panier ». Les retraits se font depuis la fiche en cave.
 4. Rouvrir l’application ou toucher **Panier → Actualiser**. Vérifier les fiches, corriger les champs manquants ou écarter une proposition. La photo originale reste dans ChatGPT. Pour la joindre à une nouvelle référence, utiliser le champ photo du formulaire. **Valider le panier** puis confirmer pour ajouter les bouteilles. Écarter les retraits restés dans un ancien panier avant validation.
@@ -81,4 +101,4 @@ Seule l’opération `add` est acceptée. Nom obligatoire, quantité entière po
 
 - Si les capteurs manquent, vérifier le journal du module, le service MQTT du Supervisor et la découverte MQTT. Attendre la ligne « MQTT : stock publié ». Les messages de découverte et de stock sont conservés par le courtier. En cas de retrait définitif, exporter la collection avant de la vider et retirer les entités restantes du courtier.
 - Si la carte est inconnue, vérifier la ressource et recharger le navigateur. Après mise à jour, recopier le JS et changer son paramètre de version.
-- Pour les tests hors HA avec Pillow installé, lancer `python3 test_cave.py`, `node test_card.cjs` et `node test_basket.cjs` à la racine. Les tests simulent Ingress et les données de capteurs. Ils ne nécessitent ni jeton ni accès à la maison.
+- Pour les tests hors HA avec Pillow installé, lancer `python3 -m unittest test_cave test_recipes`, `node test_card.cjs` et `node test_basket.cjs` à la racine. Les tests simulent Ingress et les données de capteurs. Ils ne nécessitent ni jeton ni accès à la maison.
