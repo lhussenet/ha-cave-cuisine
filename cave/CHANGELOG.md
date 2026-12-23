@@ -1,3 +1,9 @@
+## 1.3.1
+
+- Accueil centré sur la carte de France, sans liste de vins.
+- Sélection d’une région pour ouvrir Ma cave avec le filtre correspondant.
+- Retour depuis une fiche sans perdre les filtres.
+
 ## 1.3.0
 
 - Carnet en lecture via MQTT et script Consulter mes recettes. Les textes et les accords sont publiés sans les photos.

@@ -31,19 +31,34 @@ click({wine:'v36'})
 assert(html().includes('Les Vignes de Tramontane'))
 click({region:'all'})
 assert.equal(html().match(/data-wine=/g).length,40)
-card=new Card()
-card.inventory=vins
-for(const region of new Set(vins.map(w=>w.region))){
-  click({region})
-  assert.deepStrictEqual(Array.from(html().matchAll(/data-wine="([^"]+)"/g),m=>m[1]),
-    vins.filter(w=>w.region===region).map(w=>w.id))
+// Test the embedded map together with the actual application navigation.
+const vm=require('node:vm'),fs=require('node:fs')
+const app={},handlers={}
+const context={
+  document:{body:{},addEventListener:(name,fn)=>handlers[name]=fn,
+    querySelector:key=>key==='#app'?app:key==='cave-cuisine-card'&&app.innerHTML?.includes('<cave-cuisine-card>')?(card=new Card()):null},
+  window:{scrollTo(){}},
+  fetch:async url=>({ok:true,json:async()=>({wines:vins,recipes:[],rev:1,basket:[]})})
 }
-click({region:'corse'})
-assert.equal(html().match(/data-wine=/g).length,40)
-click({mode:'refs'})
-click({region:'bourgogne'})
-let selected
-card.addEventListener('wine',e=>selected=e.detail)
-click({wine:'v7'})
-assert.equal(selected,'v7')
-console.log('Carte OK')
+async function testHome(){
+  await vm.runInNewContext(['data.js','app.js'].map(file=>fs.readFileSync('cave/dist/'+file,'utf8')).join('\n;'),context)
+  const go=code=>vm.runInContext(code,context)
+  for(const key of new Set(vins.map(w=>w.region))){
+    go("search='introuvable';type='Rosé';region='corse';go('home')")
+    assert(!html().includes('<section>')&&!html().includes('data-wine='))
+    click({mode:'refs'})
+    assert(!html().includes('data-wine='))
+    click({region:key})
+    assert.equal(go('view'),'wines')
+    assert(app.innerHTML.includes('value="'+key+'" selected'))
+    assert.deepStrictEqual(Array.from(app.innerHTML.matchAll(/data-wine="([^"]+)"/g),m=>m[1]),vins.filter(w=>w.region===key).map(w=>w.id))
+  }
+  go("go('wine','v40')")
+  await handlers.click({target:{closest:()=>({dataset:{action:'back-wines'}})}})
+  assert.equal(go('region'),'corse')
+  go("go('wines')")
+  assert.equal(go('region'),'all')
+  assert.equal(go('filteredWines().length'),40)
+  console.log('Carte et navigation OK')
+}
+testHome().catch(err=>{console.error(err);process.exitCode=1})

@@ -28,12 +28,13 @@ class CaveCarte extends HTMLElement {
     this.shadowRoot.addEventListener('click',ev=>{
       const b=ev.target.closest('button')
       if(!b)return
+      if(this.direct && b.dataset.region){
+        this.dispatchEvent(new CustomEvent('select-region',{detail:b.dataset.region}))
+        return
+      }
       if(b.dataset.region)this.selected=b.dataset.region===this.selected?'all':b.dataset.region
       if(b.dataset.mode)this.mode=b.dataset.mode
-      if(b.dataset.wine){
-        if(this.direct)this.dispatchEvent(new CustomEvent('wine',{detail:b.dataset.wine}))
-        else this.open=this.open===b.dataset.wine?'':b.dataset.wine
-      }
+      if(b.dataset.wine)this.open=this.open===b.dataset.wine?'':b.dataset.wine
       this.draw()
     })
   }
@@ -61,12 +62,15 @@ class CaveCarte extends HTMLElement {
     *{box-sizing:border-box}button{background:none;border:none;color:inherit;font:inherit;cursor:pointer;padding:0}
     ha-card{display:block;background:linear-gradient(130deg,#202631,#10141b);border:1px solid #414a55;border-radius:20px;overflow:hidden;color:inherit}
     header,.row,.switch,.head{display:flex;align-items:center;gap:12px}
-    header{padding:18px;border-bottom:1px solid #ffffff25}
+    header{flex-wrap:wrap;padding:18px;border-bottom:1px solid #ffffff25}
     strong{font-size:21px}small{display:block;color:#bbc4ce;font-size:13px;margin-top:3px}
     .switch{margin-left:auto;background:#0f151d;border-radius:30px;gap:0;padding:3px}
     .switch button{font-size:13px;border-radius:24px;padding:8px 12px}
     .active,.pin.on b{background:#a4dafa;color:#09293e}
     .grid{display:grid;grid-template-columns:55% 45%}
+    .solo{display:block}
+    .solo .map{max-width:clamp(530px,calc(119dvh - 200px),1100px);margin:10px auto}
+    .pin:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:50%}
     .map{position:relative;align-self:center;aspect-ratio:565/470;margin:10px 5px}
     svg{width:100%;height:100%}.pin{position:absolute;transform:translate(-50%,-50%);width:7.3%;aspect-ratio:1;display:grid;place-items:center}
     .pin b{background:#951844;border-radius:50%;display:grid;place-items:center;width:100%;height:100%;font-size:clamp(11px,1.9cqw,18px);box-shadow:0 0 0 1px #ffffff38}
@@ -83,15 +87,15 @@ class CaveCarte extends HTMLElement {
     @container(max-width:720px){.grid{display:block}section{border-left:0;border-top:1px solid #ffffff26}.pin span{font-size:clamp(9px,2.9cqw,16px)}.pin b{font-size:clamp(10px,3.5cqw,18px)}header{flex-wrap:wrap;padding:14px}.switch{margin:0 auto}.list{max-height:320px}}
     </style>
     <ha-card><header><div><strong>Ma cave · ${label(qty(a),'bouteille')}</strong><small>${label(a.length,'référence')} en stock</small></div>
-    <div class="switch">${[['bottles','Bouteilles'],['refs','Références']].map(([m,t])=>`<button data-mode="${m}" class="${this.mode===m?'active':''}">${t}</button>`).join('')}</div></header>
-    <div class="grid"><div class="map"><svg viewBox="0 0 565 470"><path fill="#34485c" stroke="#adc4dc" stroke-width="2" d="${polygon(outline)} ${polygon(corsica)}"/></svg>
+    <div class="switch">${[['bottles','Bouteilles'],['refs','Références']].map(([m,t])=>`<button data-mode="${m}" class="${this.mode===m?'active':''}">${t}</button>`).join('')}</div>${this.direct?'<slot></slot>':''}</header>
+    <div class="grid ${this.direct?'solo':''}"><div class="map"><svg viewBox="0 0 565 470"><path fill="#34485c" stroke="#adc4dc" stroke-width="2" d="${polygon(outline)} ${polygon(corsica)}"/></svg>
     ${REGIONS.map(([key,title],i)=>{
       const [x,y,dx,dy,anchor]=positions[i],rows=a.filter(w=>w.region===key)
       const n=this.mode==='bottles'?qty(rows):rows.length
       return `<button class="pin ${this.selected===key?'on':''}" data-region="${key}" aria-label="${title} · ${n}" style="left:${x/5.65}%;top:${y/4.7}%"><b>${n}</b><span style="left:${50+dx*2.5}%;top:${50+dy*2.5}%;transform:translate(${anchor==='end'?-100:anchor==='middle'?-50:0}%,-50%)">${({loire:'Loire',languedoc:'Languedoc',rhone:'Rhône'})[key]||title}</span></button>`
     }).join('')}</div>
-    <section><div class="head"><div><strong>${current?.[1]||'Tous les vins'}</strong><small>${label(list.length,'référence')} · ${label(qty(list),'bouteille')}</small></div>${current?'<button data-region="all" aria-label="Toutes les régions">×</button>':''}</div>
-    <div class="list">${list.map(w=>`<button class="row" data-wine="${e(w.id)}"><i style="--c:${w.type==='Rouge'?'#bc2353':'#d7ad55'}"></i><div><b>${e(w.appellation)}</b><small>${e(w.year)} · ${e(w.type)}</small>${this.open===w.id?'<small>'+e(w.name)+'</small>':''}</div><em>${e(w.quantity)} btl</em> ›</button>`).join('')||'Aucune bouteille en stock'}</div></section></div></ha-card>`
+    ${this.direct?'':`<section><div class="head"><div><strong>${current?.[1]||'Tous les vins'}</strong><small>${label(list.length,'référence')} · ${label(qty(list),'bouteille')}</small></div>${current?'<button data-region="all" aria-label="Toutes les régions">×</button>':''}</div>
+    <div class="list">${list.map(w=>`<button class="row" data-wine="${e(w.id)}"><i style="--c:${w.type==='Rouge'?'#bc2353':'#d7ad55'}"></i><div><b>${e(w.appellation)}</b><small>${e(w.year)} · ${e(w.type)}</small>${this.open===w.id?'<small>'+e(w.name)+'</small>':''}</div><em>${e(w.quantity)} btl</em> ›</button>`).join('')||'Aucune bouteille en stock'}</div></section>`}</div></ha-card>`
   }
 }
 if(!customElements.get('cave-cuisine-card'))customElements.define('cave-cuisine-card',CaveCarte)
