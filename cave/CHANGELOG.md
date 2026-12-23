@@ -1,3 +1,8 @@
+## 1.4.1
+
+- Navigation sur téléphone avec quatre onglets de même largeur, icônes au-dessus des libellés et suppression du titre en double.
+- Filtres empilés sur les écrans les plus étroits.
+
 ## 1.4.0
 
 - Modifier les accords, cépages, profil, notes et période de dégustation depuis ChatGPT par identifiant de vin, sans déplacer ni ajouter de bouteilles.
