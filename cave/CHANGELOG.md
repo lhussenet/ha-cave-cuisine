@@ -1,3 +1,10 @@
+## 1.4.0
+
+- Modifier les accords, cépages, profil, notes et période de dégustation depuis ChatGPT par identifiant de vin, sans déplacer ni ajouter de bouteilles.
+- Synchronisation automatique chaque minute et immédiate via Ma cave → Actualiser.
+- Recalcul des accords des recettes et publication des tags, cépages et fenêtres de dégustation dans l’inventaire MQTT, sans les notes ni photos.
+- Consignes ChatGPT mises à jour pour enrichir systématiquement les nouvelles fiches.
+
 ## 1.3.1
 
 - Accueil centré sur la carte de France, sans liste de vins.

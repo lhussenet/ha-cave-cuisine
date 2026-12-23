@@ -171,8 +171,9 @@ def apply_basket(doc):
             doc['wines'].append(w)
     doc['basket'] = []
 
-def sync_recipes():
-    items = pending_items()
+def sync_recipes(items=None):
+    if items is None:
+        items = pending_items()
     if not any(isinstance(i,dict) and str(i.get('summary','')).strip().startswith('RECETTE1 ') for i in items):
         return 0,0
     doc = read()
@@ -181,10 +182,81 @@ def sync_recipes():
         raise OSError('Concurrent update')
     return added,skipped
 
+WINE_EDIT_PREFIX = 'CAVEEDIT1 '
+WINE_EDIT_FIELDS = {'tags','grapes','aromas','notes','drinkFrom','drinkTo'}
+
+def wine_patch(summary, wines):
+    """Validate a partial metadata update without allowing any stock or identity change."""
+    if len(summary)>16000:
+        raise ValueError()
+    raw = json.loads(summary[len(WINE_EDIT_PREFIX):])
+    if not isinstance(raw,dict) or set(raw)!={'id','changes'}:
+        raise ValueError()
+    ident, changes = raw['id'], raw['changes']
+    if not isinstance(ident,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,80}',ident):
+        raise ValueError()
+    wine = next((w for w in wines if w['id']==ident),None)
+    if wine is None or not isinstance(changes,dict) or not changes or set(changes)-WINE_EDIT_FIELDS:
+        raise ValueError()
+    patch = {}
+    for key,value in changes.items():
+        if key=='tags':
+            if not isinstance(value,list) or not all(isinstance(t,str) and t in TAGS for t in value):
+                raise ValueError()
+            patch[key] = list(dict.fromkeys(value))
+        elif key in ('drinkFrom','drinkTo'):
+            if value is None or value=='':
+                patch[key] = ''
+            elif type(value) is int and 1900<=value<=2100:
+                patch[key] = value
+            else:
+                raise ValueError()
+        else:
+            if not isinstance(value,str) or len(value)>3000:
+                raise ValueError()
+            patch[key] = value.strip()
+    start,end = patch.get('drinkFrom',wine.get('drinkFrom')),patch.get('drinkTo',wine.get('drinkTo'))
+    if type(start) is int and type(end) is int and start>end:
+        raise ValueError()
+    return wine,patch
+
+def import_wine_updates(doc, items):
+    seen = set(doc.get('seen',[]))
+    updated = skipped = 0
+    for item in items:
+        try:
+            uid,summary = item['uid'],item['summary'].strip()
+            if not summary.startswith(WINE_EDIT_PREFIX) or not uid or uid in seen:
+                continue
+            wine,patch = wine_patch(summary,doc['wines'])
+            wine.update(patch)
+            seen.add(uid)
+            updated += 1
+        except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
+            skipped += 1
+    if updated:
+        doc['seen'] = sorted(seen)
+    return updated,skipped
+
+def sync_wine_updates(items=None):
+    if items is None:
+        items = pending_items()
+    if not any(isinstance(i,dict) and str(i.get('summary','')).strip().startswith(WINE_EDIT_PREFIX) for i in items):
+        return 0,0
+    doc = read()
+    updated,skipped = import_wine_updates(doc,items)
+    if updated and not write(doc, internal=True):
+        raise OSError('Concurrent update')
+    return updated,skipped
+
 def recipe_worker():
     while True:
         try:
-            added,_ = sync_recipes()
+            items = pending_items()
+            updated,_ = sync_wine_updates(items)
+            if updated:
+                print("Fiches de vin mises à jour",updated)
+            added,_ = sync_recipes(items)
             if added:
                 print('Recettes ajoutées',added)
         except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
@@ -207,7 +279,7 @@ def basket_action(req):
         for item in items:
             try:
                 uid, summary = item['uid'], item['summary'].strip()
-                if not uid or uid in seen or summary.startswith('RECETTE1 '):
+                if not uid or uid in seen or summary.startswith(('RECETTE1 ', WINE_EDIT_PREFIX)):
                     continue
                 if not summary.startswith('CAVE1 ') or len(summary)>16000:
                     raise ValueError()
@@ -247,7 +319,9 @@ def basket_action(req):
 
 def messages(wines):
     total=sum(w['quantity'] for w in wines)
-    short=[{k:w[k] for k in ('id','region','appellation','name','type','year','quantity')} for w in wines if w['quantity']]
+    short=[dict({k:w[k] for k in ('id','region','appellation','name','type','year','quantity')},
+                tags=w.get('tags',[]),grapes=w.get('grapes',''),
+                drinkFrom=w.get('drinkFrom',''),drinkTo=w.get('drinkTo','')) for w in wines if w['quantity']]
     for key,name,qty,attrs in [('bouteilles','Bouteilles',total,{'references':len(short),'vins':short})]+[
         ('vin_'+hashlib.sha256(w['id'].encode()).hexdigest()[:16],
          f"{w['appellation']} {w['year']} {w['type']} · {w['name']}"[:150],w['quantity'],{}) for w in wines]:
@@ -337,12 +411,18 @@ class Handler(BaseHTTPRequestHandler):
         if not mime: return self.reply(404,{})
         self.reply(200,(ROOT/'dist'/name).read_bytes(),mime)
     def do_POST(self):
-        if self.client_address[0]!=self.trusted or self.path not in ('/api','/basket','/preview','/diagnostic','/recipes-sync') or self.headers.get('X-Cave')!='1':
+        if self.client_address[0]!=self.trusted or self.path not in ('/api','/basket','/preview','/diagnostic','/recipes-sync','/wine-sync') or self.headers.get('X-Cave')!='1':
             return self.reply(403,{})
         try:
             n=int(self.headers.get('Content-Length',0))
             if not 0<n<=32*1024*1024: return self.reply(413,{})
             doc=json.loads(self.rfile.read(n))
+            if self.path=='/wine-sync':
+                try:
+                    updated,skipped=sync_wine_updates()
+                except (OSError,ValueError,KeyError,TypeError):
+                    return self.reply(503,{})
+                return self.reply(200,dict(updated=updated,skipped=skipped))
             if self.path=='/recipes-sync':
                 try:
                     added,skipped=sync_recipes()

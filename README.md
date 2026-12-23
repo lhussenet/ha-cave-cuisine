@@ -1,4 +1,4 @@
-# Cave & Cuisine 1.3.1
+# Cave & Cuisine 1.4.0
 
 Application Home Assistant OS pour Raspberry Pi 64 bits (aarch64) et amd64. Base SQLite partagée dans /data/cave.sqlite. Interface via Ingress sans port public. Les photos et notes ne sont pas publiées sur MQTT. Les lecteurs MQTT autorisés et les utilisateurs HA ayant accès aux capteurs voient les vins. Les utilisateurs ayant accès à l’application partagent les mêmes droits de modification.
 
@@ -75,6 +75,20 @@ mode: single
 - Si le script manque dans le catalogue local, vérifier l’exposition à Assist, l’API choisie par le serveur MCP et le mode lecture seule qui peut écarter des scripts. Si le script est annoncé localement mais absent dans ChatGPT, comparer le serveur et le compte utilisés, puis actualiser les outils du connecteur et refaire le test dans une nouvelle conversation.
 - En dépannage, **Copier l’inventaire** prépare un texte à coller dans ChatGPT, limité aux vins disponibles, sans photos ni notes.
 
+## Modifier une fiche de vin depuis ChatGPT (1.4.0)
+
+Dans **Données → Copier la consigne de mise à jour**, copier la consigne si nécessaire. Pour modifier une référence existante, consulter la cave afin de récupérer son identifiant `id` exact, puis ajouter une tâche dans **Cave Cuisine** (`todo.cave_cuisine`) avec le préfixe `CAVEEDIT1 ` et un JSON compact sur une seule ligne. Exemple fictif :
+
+```text
+CAVEEDIT1 {"id":"v13","changes":{"tags":["poisson","fruits de mer","fromage","apero"],"drinkFrom":2024,"drinkTo":2027}}
+```
+
+- Les champs autorisés dans `changes` sont `tags` (clés de la liste d’accords), `grapes`, `aromas`, `notes` (textes), `drinkFrom` et `drinkTo` (années entières ou valeur vide). Les champs omis restent inchangés. Pour les tags, fournir le tableau complet voulu. Pour les notes, le texte fourni remplace les notes existantes : ne les modifier que sur demande.
+- Aucun changement de quantité, de référence, de photo, de millésime ou d’identité n’est accepté. L’identifiant doit correspondre à un vin existant ; une commande invalide n’est pas appliquée. Les auteurs autorisés à écrire dans cette liste peuvent modifier ces métadonnées.
+- La commande est traitée au prochain passage du serveur (environ une minute), ou immédiatement via **Ma cave → Actualiser**. Elle ne passe pas par le panier. Les accords des recettes sont recalculés, et le capteur d’inventaire publie les tags, cépages et période de dégustation (pas de notes ni de photos).
+- Chaque identifiant de tâche traité est mémorisé : les modifications ne sont pas rejouées après redémarrage. Vérifier la fiche et ses accords avant d’archiver la tâche. Pour corriger une demande déjà appliquée, envoyer une nouvelle tâche.
+- Pour chaque nouveau vin, proposer des accords adaptés, renseigner la période indicative et les cépages si vérifiables. Utiliser des champs vides pour les informations réellement inconnues, sans inventer de composition.
+
 ## Photos des producteurs
 
 La consigne du panier demande à ChatGPT de chercher une photo correspondant à la cuvée et au millésime. Si elle est vérifiée, le champ facultatif `photoUrl` contient son adresse directe HTTPS. Dans **Vérifier et modifier**, contrôler le domaine, toucher **Charger l’image**, vérifier l’aperçu puis enregistrer la fiche. Le serveur contacte alors le site indiqué, qui voit son adresse IP publique. Le panier conserve la copie locale et la validation la transfère à la cave. Une photo existante est préservée lors d’un ajout de quantité. Pour la remplacer, modifier la fiche dans la cave.
@@ -99,7 +113,7 @@ Utiliser l’action d’ajout à la liste **Cave Cuisine** avec un seul intitul�
 CAVE1 {"operation":"add","name":"Domaine exemple","appellation":"Minervois","region":"languedoc","type":"Rouge","year":2022,"quantity":3,"tags":["canard"],"notes":"Accord suggéré avec un cassoulet"}
 ```
 
-Seule l’opération `add` est acceptée. Nom obligatoire, quantité entière positive (1 par défaut). Champs facultatifs supplémentaires `grapes`, `aromas`, `drinkFrom`, `drinkTo`. Années en nombres entiers. Laisser vides les informations inconnues et distinguer les suggestions de dégustation des mentions lues. La consigne intégrée fournit les valeurs admises pour les régions, les types et les accords. Le panier ne déclenche aucun appel OpenAI depuis Home Assistant.
+Pour le panier CAVE1, seule l’opération `add` est acceptée. Pour une référence existante à corriger, utiliser CAVEEDIT1 (section ci-dessus). Nom obligatoire, quantité entière positive (1 par défaut). Champs facultatifs supplémentaires `grapes`, `aromas`, `drinkFrom`, `drinkTo`. Années en nombres entiers. Laisser vides les informations inconnues et distinguer les suggestions de dégustation des mentions lues. La consigne intégrée fournit les valeurs admises pour les régions, les types et les accords. Le panier ne déclenche aucun appel OpenAI depuis Home Assistant.
 
 ## Diagnostic
 

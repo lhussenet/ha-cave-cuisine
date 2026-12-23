@@ -2,13 +2,15 @@ const fs = require('node:fs')
 const vm = require('node:vm')
 const assert = require('node:assert/strict')
 const handlers = {}, app = {}, overlay = {}, actions = []
+let edited = false
 const wine = {id:'sample', name:'Clos <test>',type:'Rouge',year:2022,region:'languedoc',appellation:'Minervois',quantity:2,tags:['canard'],operation:'add'}
 const context = {
   document:{body:{style:{}},addEventListener:(name,fn)=>handlers[name]=fn,
     querySelector:key=>({'#app':app,'#overlay':overlay,'#toast':{}})[key]},
   window:{scrollTo(){}},confirm:()=>true,setTimeout(){},clearTimeout(){},
   fetch:async (url,options)=>{
-    if(url==='api')return {ok:true,json:async()=>({wines:[],recipes:[],rev:1})}
+    if(url==='api')return {ok:true,json:async()=>edited?{wines:[{...wine,tags:['fromage']}],recipes:[],rev:4}:{wines:[],recipes:[],rev:1}}
+    if(url==='wine-sync'){edited=true;actions.push(url);return {ok:true,json:async()=>({updated:1,skipped:0})}}
     assert.equal(url,'basket')
     const {action}=JSON.parse(options.body)
     actions.push(action)
@@ -28,6 +30,10 @@ async function run(){
   await click('basket-confirm')
   assert.deepEqual(actions,['sync','confirm'])
   assert.match(app.innerHTML,/Panier \(0\)/)
-  console.log('Panier OK')
+  await click('refresh-wines')
+  assert.deepEqual(actions,['sync','confirm','wine-sync'])
+  assert.equal(vm.runInNewContext('wines[0].quantity',context),2)
+  assert.equal(vm.runInNewContext('wines[0].tags.join(",")',context),'fromage')
+  console.log('Panier et actualisation des fiches OK')
 }
 run().catch(error=>{console.error(error);process.exitCode=1})

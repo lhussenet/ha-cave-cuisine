@@ -23,7 +23,7 @@ class TestCave(unittest.TestCase):
         self.assertEqual(status,r.status)
         body=r.read()
         c.close()
-        if path in ('/api','/basket','/preview','/diagnostic'): return json.loads(body)
+        if path in ('/api','/basket','/preview','/diagnostic','/wine-sync'): return json.loads(body)
     def test_inventory(self):
         d=self.request()
         self.assertEqual((40,8),(len(d['wines']),len(d['recipes'])))
@@ -93,6 +93,62 @@ class TestCave(unittest.TestCase):
             post('sync',12,503)
         self.assertEqual(self.request()['rev'],12)
         self.request({'action':'confirm','rev':12},403,'/basket',{})
+
+    def test_wine_metadata_updates(self):
+        from unittest.mock import patch
+        initial=self.request()
+        target=next(w for w in initial['wines'] if w['id']=='v4')
+        target['tags']=[]
+        target['notes']='Note à conserver'
+        self.request(initial)
+        before=self.request()
+        self.assertNotIn('v4',[w['id'] for w in before['pairings']['r3']])
+        def edit(uid,changes,ident='v4'):
+            return {'uid':uid,'summary':'CAVEEDIT1 '+json.dumps({'id':ident,'changes':changes})}
+        command=edit('edit1',{'tags':['poisson','fruits de mer','poisson'],'drinkFrom':2023,'drinkTo':2029})
+        invalid=[
+            edit('bad-stock',{'quantity':99}),
+            edit('bad-identity',{'name':'Autre vin'}),
+            edit('bad-tags',{'tags':['inconnu']}),
+            edit('bad-range',{'drinkFrom':2030,'drinkTo':2020}),
+            edit('bad-id',{'tags':['fromage']},'absent'),
+            edit('bad-date',{'drinkFrom':True}),
+            edit('empty',{}),
+        ]
+        items=[command,command,*invalid,{'uid':'add','summary':'CAVE1 {"name":"Autre"}'}]
+        with patch.object(app,'pending_items',return_value=items):
+            self.assertEqual(self.request({'sync':True},path='/wine-sync'),{'updated':1,'skipped':len(invalid)})
+            after=self.request()
+            self.assertEqual(self.request({'sync':True},path='/wine-sync'),{'updated':0,'skipped':len(invalid)})
+            self.assertEqual(self.request()['rev'],after['rev'])
+            # Basket ignores edits and accepts only the new entry.
+            basket=self.request({'action':'sync','rev':after['rev']},path='/basket')
+            self.assertEqual((len(basket['basket']),basket['skipped']),(1,0))
+        changed=next(w for w in after['wines'] if w['id']=='v4')
+        self.assertEqual(changed['tags'],['poisson','fruits de mer'])
+        self.assertEqual(changed['drinkTo'],2029)
+        self.assertEqual(changed['notes'],'Note à conserver')
+        self.assertEqual(changed['grapes'],target['grapes'])
+        self.assertEqual([(w['id'],w['quantity']) for w in before['wines']],
+                         [(w['id'],w['quantity']) for w in after['wines']])
+        self.assertEqual(before['recipes'],after['recipes'])
+        self.assertEqual([w for w in before['wines'] if w['id']!='v4'],
+                         [w for w in after['wines'] if w['id']!='v4'])
+        self.assertIn('v4',[w['id'] for w in after['pairings']['r3']])
+        attrs=next(app.messages(after['wines']))[3]
+        published=next(w for w in attrs['vins'] if w['id']=='v4')
+        self.assertEqual(published['tags'],changed['tags'])
+        self.assertEqual(published['drinkTo'],2029)
+        self.assertNotIn('notes',published)
+        self.assertNotIn('photo',published)
+        app.init()
+        with patch.object(app,'pending_items',return_value=[command]):
+            self.assertEqual(app.sync_wine_updates(),(0,0))
+        new=edit('new',{'tags':['fromage']})
+        with patch.object(app,'pending_items',return_value=[new]),patch.object(app,'write',return_value=False):
+            self.assertEqual(self.request({'sync':True},503,path='/wine-sync'),{})
+        self.assertEqual(next(w for w in self.request()['wines'] if w['id']=='v4')['tags'],changed['tags'])
+        self.request({'sync':True},403,path='/wine-sync',headers={})
 
     def test_photo(self):
         from cave import photos
