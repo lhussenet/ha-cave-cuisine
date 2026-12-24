@@ -1,3 +1,8 @@
+## 1.4.2
+
+- Relève automatique des fiches de vin, bandeau dans le module et notification persistante Home Assistant.
+- Actualiser dans Ma cave relève également les nouvelles bouteilles, sans les valider.
+
 ## 1.4.1
 
 - Navigation sur téléphone avec quatre onglets de même largeur, icônes au-dessus des libellés et suppression du titre en double.

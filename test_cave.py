@@ -24,6 +24,28 @@ class TestCave(unittest.TestCase):
         body=r.read()
         c.close()
         if path in ('/api','/basket','/preview','/diagnostic','/wine-sync'): return json.loads(body)
+    def test_auto_basket(self):
+        from unittest.mock import patch
+        initial=app.read()
+        item={'uid':'auto','summary':'CAVE1 {"name":"Moulin-à-Vent","quantity":2}'}
+        app.notification_changed.clear()
+        with patch.object(app,'ha_request') as call:
+            app.sync_additions([item,item])
+            self.assertTrue(app.notification_changed.is_set())
+            key=app.notify_basket(())
+            self.assertEqual(call.call_args.args[0],'services/persistent_notification/create')
+            app.sync_additions([item])
+            self.assertEqual(app.notify_basket(key),key)
+            call.assert_called_once()
+            current=app.read()
+            self.assertEqual(current['wines'],initial['wines'])
+            self.assertEqual(len(current['basket']),1)
+            app.basket_action(dict(action='discard',id=current['basket'][0]['id'],rev=current['rev']))
+            self.assertEqual(app.notify_basket(key),())
+            self.assertEqual(call.call_args.args[0],'services/persistent_notification/dismiss')
+            app.sync_additions([item])
+            self.assertEqual(app.read()['basket'],[])
+
     def test_inventory(self):
         d=self.request()
         self.assertEqual((40,8),(len(d['wines']),len(d['recipes'])))

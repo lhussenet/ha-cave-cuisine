@@ -1,4 +1,4 @@
-# Cave & Cuisine 1.4.1
+# Cave & Cuisine 1.4.2
 
 Application Home Assistant OS pour Raspberry Pi 64 bits (aarch64) et amd64. Base SQLite partagée dans /data/cave.sqlite. Interface via Ingress sans port public. Les photos et notes ne sont pas publiées sur MQTT. Les lecteurs MQTT autorisés et les utilisateurs HA ayant accès aux capteurs voient les vins. Les utilisateurs ayant accès à l’application partagent les mêmes droits de modification.
 
@@ -96,6 +96,8 @@ La consigne du panier demande à ChatGPT de chercher une photo correspondant à 
 Les adresses publiques IPv4 sur le port HTTPS standard sont acceptées sans redirection. Limites de 5 Mio et 12 mégapixels en JPEG, PNG ou WebP. La copie JPEG est réduite à 900 pixels maximum. Si le site bloque le téléchargement ou si le millésime diffère, sélectionner la photo locale. Le connecteur transmet du texte, la photo déposée dans ChatGPT n’est pas automatiquement jointe.
 
 ## Panier de photos ChatGPT
+
+Les ajouts sont relevés chaque minute, même application fermée. Un bandeau apparaît dans le module ouvert (vérification toutes les dix secondes hors saisie) et une notification persistante Home Assistant reste active jusqu’à ce que le panier soit vidé ou que vous la masquiez. Il ne s’agit pas d’une notification push iOS. Le bouton Actualiser de Ma cave relève aussi le panier immédiatement. Seule sa validation modifie le stock.
 
 1. Dans Home Assistant, actualiser les dépôts de la boutique des applications, sauvegarder puis mettre à jour Cave & Cuisine en 1.3.0. Accepter le nouvel accès à l’API Home Assistant et redémarrer l’application. Pour le panier, le serveur lit les tâches en attente de la liste dédiée via le Supervisor. Le jeton reste sur le Raspberry Pi.
 2. Dans Paramètres → Appareils et services → Ajouter une intégration, choisir **Local to-do** (liste de tâches locale). Nommer la liste **Cave Cuisine** et vérifier son identifiant **todo.cave_cuisine**. Exposer cette liste à Assist dans Paramètres → Assistants vocaux → Exposer. Aucune exposition des bouteilles ni configuration MQTT nécessaire pour le panier. Les personnes ayant accès à cette liste voient les fiches envoyées.

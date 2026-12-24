@@ -249,21 +249,61 @@ def sync_wine_updates(items=None):
         raise OSError('Concurrent update')
     return updated,skipped
 
+notification_changed = threading.Event()
+
+def notify_basket(previous):
+    rows = read().get('basket', [])
+    current = tuple((w['id'],w['quantity']) for w in rows)
+    if current == previous:
+        return previous
+    payload = {'notification_id':'cave_cuisine_panier'}
+    action = 'dismiss'
+    if rows:
+        action = 'create'
+        payload.update(title='Cave & Cuisine — Panier à valider',
+                       message=f"{len(rows)} fiche(s) en attente. Ouvre Cave & Cuisine puis le panier pour vérifier les bouteilles. Le stock reste inchangé.")
+    ha_request('services/persistent_notification/'+action,payload)
+    return current
+
+def notification_worker():
+    previous = None
+    while True:
+        notification_changed.clear()
+        try:
+            previous = notify_basket(previous)
+        except (OSError,ValueError,sqlite3.Error) as exc:
+            print('Notification panier indisponible',type(exc).__name__)
+        notification_changed.wait(60)
+
+def sync_additions(items):
+    if not any(isinstance(i,dict) and str(i.get('summary','')).strip().startswith('CAVE1 ') for i in items):
+        return 0
+    doc = read()
+    before = len(doc.get('basket',[]))
+    status,result = basket_action({'action':'sync','rev':doc['rev']},items)
+    if status != 200:
+        raise OSError('Panier modifié pendant la synchronisation')
+    added = len(result['basket'])-before
+    if added:
+        print('Panier · nouvelles fiches',added,flush=True)
+    return result['skipped']
+
 def recipe_worker():
     while True:
         try:
             items = pending_items()
+            sync_additions(items)
             updated,_ = sync_wine_updates(items)
             if updated:
                 print("Fiches de vin mises à jour",updated)
             added,_ = sync_recipes(items)
             if added:
                 print('Recettes ajoutées',added)
-        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
-            pass
+        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:
+            print("Import Cave Cuisine indisponible",type(exc).__name__,flush=True)
         time.sleep(60)
 
-def basket_action(req):
+def basket_action(req,items=None):
     doc = read()
     if doc['rev']!=req['rev']:
         return 409, {}
@@ -272,7 +312,8 @@ def basket_action(req):
     skipped = 0
     if action=='sync':
         try:
-            items = pending_items()
+            if items is None:
+                items = pending_items()
         except (OSError,ValueError,TypeError,KeyError):
             return 503, {}
         seen = set(doc.get('seen',[]))
@@ -311,6 +352,7 @@ def basket_action(req):
         raise ValueError()
     if not write(doc, internal=True):
         return 409, {}
+    notification_changed.set()
     result = dict(rev=doc['rev']+1,basket=doc['basket'],skipped=skipped)
     if action=='confirm':
         result['wines'] = doc['wines']
@@ -404,6 +446,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.client_address[0]!=self.trusted: return self.reply(403,{})
         name=self.path.split('?')[0].removeprefix('/') or 'index.html'
+        if name=='revision':
+            with sqlite3.connect(DB) as c:
+                return self.reply(200,{'rev':c.execute('SELECT rev FROM cave WHERE id=1').fetchone()[0]})
         if name=='api':
             doc=read()
             return self.reply(200,dict(doc,pairings=recommendations(doc)))
@@ -419,7 +464,9 @@ class Handler(BaseHTTPRequestHandler):
             doc=json.loads(self.rfile.read(n))
             if self.path=='/wine-sync':
                 try:
-                    updated,skipped=sync_wine_updates()
+                    items=pending_items()
+                    updated,skipped=sync_wine_updates(items)
+                    skipped+=sync_additions(items)
                 except (OSError,ValueError,KeyError,TypeError):
                     return self.reply(503,{})
                 return self.reply(200,dict(updated=updated,skipped=skipped))
@@ -450,6 +497,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__=='__main__':
     init()
+    threading.Thread(target=notification_worker,daemon=True).start()
     threading.Thread(target=recipe_worker,daemon=True).start()
     if options.get('mqtt',True): threading.Thread(target=mqtt_worker,daemon=True).start()
     ThreadingHTTPServer(('0.0.0.0',8099),Handler).serve_forever()

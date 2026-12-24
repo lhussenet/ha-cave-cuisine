@@ -34,3 +34,6 @@
   .stat{padding:10px 8px;gap:5px}
   .stat-icon{width:26px;height:30px}
 }
+.basket-notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;border-radius:12px;padding:14px 16px;margin-bottom:16px;background:#78384a;color:#fff;text-align:left}
+.basket-notice strong{margin-left:auto}
+.basket-notice svg{width:20px;height:20px}
