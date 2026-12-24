@@ -37,3 +37,11 @@
 .basket-notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;border-radius:12px;padding:14px 16px;margin-bottom:16px;background:#78384a;color:#fff;text-align:left}
 .basket-notice strong{margin-left:auto}
 .basket-notice svg{width:20px;height:20px}
+
+/* Keep the brand inside the navigation rail and give the map actions explicit contrast. */
+aside .brand{gap:8px;min-width:0}
+aside .brand h2{white-space:normal;font-size:18px}
+aside .brand small{font-size:9px;letter-spacing:.06em}
+cave-cuisine-card>.btn{background:#fbf8ef;color:#263e34;border-color:#dfc898}
+cave-cuisine-card>.btn:hover{background:#efdaaa}
+@media(max-width:1100px){aside .brand h2{font-size:16px}}

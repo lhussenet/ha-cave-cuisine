@@ -1,3 +1,8 @@
+## 1.7.0
+
+- Carte des vignobles sur fond vert forêt, tracé Natural Earth intégré, repères ivoire et or, contraste du panier et titre du menu corrigés.
+- Conservation du filtrage régional et du choix entre bouteilles et références.
+
 ## 1.6.2
 
 - Inventaire et fiches des vins : cadres uniformes par format d’écran, photos centrées sans recadrage ni déformation.
