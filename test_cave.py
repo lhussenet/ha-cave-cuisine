@@ -200,6 +200,21 @@ class TestCave(unittest.TestCase):
         self.assertEqual(next(w for w in self.request()['wines'] if w['id']=='v4')['tags'],changed['tags'])
         self.request({'sync':True},403,path='/wine-sync',headers={})
 
+    def test_redirect_private(self):
+        from cave import photos
+        from unittest.mock import patch
+        with patch.object(photos.socket,'getaddrinfo',side_effect=[
+                [(None,None,None,None,('1.1.1.1',443))],[(None,None,None,None,('127.0.0.1',443))]]), \
+             patch.object(photos.socket,'create_connection') as connect, \
+             patch.object(photos.ssl,'create_default_context'), \
+             patch.object(photos.http.client,'HTTPSConnection') as conn:
+            res=conn.return_value.getresponse.return_value.__enter__.return_value
+            res.status=302
+            res.getheader.return_value='https://private.example/test'
+            with self.assertRaises(ValueError):
+                photos.download('https://public.example/test')
+            connect.assert_called_once()
+
     def test_photo(self):
         from cave import photos
         from io import BytesIO

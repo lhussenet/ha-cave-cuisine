@@ -1,5 +1,5 @@
 alias: Consulter mes recettes
-description: Liste les recettes de Cave et Cuisine avec les ingrédients, les temps, les étapes et jusqu’à trois vins en stock par plat. Pour ajouter une recette, utiliser la liste Cave Cuisine avec le préfixe RECETTE1 et un objet JSON compact contenant name, servings, prep, cook, ingredients, steps et tags.
+description: Liste les recettes de Cave et Cuisine avec les ingrédients, les temps, les étapes et jusqu’à trois vins en stock par plat. Pour ajouter une recette, utiliser la liste Cave Cuisine avec le préfixe RECETTE1 et un objet JSON compact contenant name, servings, prep, cook, ingredients, steps, tags et photoUrl (photo HTTPS du plat). Tous les champs sont obligatoires. Pour remplacer une photo, utiliser RECETTEEDIT1 avec id et photoUrl.
 mode: parallel
 sequence:
   - variables:

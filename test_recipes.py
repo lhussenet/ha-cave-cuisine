@@ -6,7 +6,10 @@ from cave import server, cookbook
 class Recipes(unittest.TestCase):
     def setUp(self):
         self.doc=json.loads((server.ROOT/'seed.json').read_text())
-        self.raw=dict(name='Canard aux figues',prep=10,cook=30,servings=4,
+        mocked=patch.object(cookbook,'preview',return_value='data:image/jpeg;base64,YQ==')
+        self.fetch=mocked.start()
+        self.addCleanup(mocked.stop)
+        self.raw=dict(photoUrl='https://example.org/plat.jpg',name='Canard aux figues',prep=10,cook=30,servings=4,
                       ingredients='2 magrets\n4 figues',steps='Préparer\nCuire',tags=['canard'])
         self.item={'uid':'test','summary':'RECETTE1 '+json.dumps(self.raw)}
 
@@ -26,10 +29,35 @@ class Recipes(unittest.TestCase):
             self.assertEqual(server.sync_recipes(),(0,0))
             write.assert_called_once()
 
+    def test_photo(self):
+        for url in ['',None,'http://example.org']:
+            with self.assertRaises(ValueError):
+                cookbook.parse_recipe('RECETTE1 '+json.dumps(dict(self.raw,photoUrl=url)))
+        self.fetch.side_effect=ValueError
+        self.assertEqual(cookbook.import_recipes(self.doc,[self.item]),(0,1))
+        self.assertEqual(len(self.doc['recipes']),8)
+        self.fetch.side_effect=None
+        cookbook.import_recipes(self.doc,[dict(self.item,uid='retry')])
+        recipe=self.doc['recipes'][-1]
+        self.assertEqual(recipe['photo'],self.fetch.return_value)
+        edit=dict(uid='edit',summary='RECETTEEDIT1 '+json.dumps(dict(id=recipe['id'],photoUrl=self.raw['photoUrl'])))
+        self.fetch.side_effect=ValueError
+        with patch.object(server,'read',return_value=self.doc),patch.object(server,'write',return_value=True) as write:
+            server.sync_recipes([edit])
+            server.sync_recipes([edit])
+            write.assert_called_once()
+        self.assertEqual(recipe['photo'],self.fetch.return_value)
+        self.assertEqual(recipe['photoStatus'],'failed')
+        self.fetch.side_effect=None
+        self.fetch.return_value='data:image/jpeg;base64,Yg=='
+        cookbook.import_recipes(self.doc,[dict(edit,uid='edit2')])
+        self.assertEqual(recipe['photo'],self.fetch.return_value)
+        self.assertEqual(len(self.doc['recipes']),9)
+
     def test_inventory(self):
         key,cfg,count,attrs=cookbook.recipe_sensor(self.doc)
         self.assertEqual((key,count),('recettes',8))
-        self.assertNotIn('photo',json.dumps(attrs))
+        self.assertTrue(all('photo' not in r for r in attrs['recettes']))
         for r in attrs['recettes']:
             self.assertEqual(len(r['accords']),3)
             self.assertTrue(all(w['quantity']>0 and w['raison'] for w in r['accords']))

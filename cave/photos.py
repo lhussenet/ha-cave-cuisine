@@ -8,14 +8,19 @@ import socket
 import ssl
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin
 from PIL import Image, ImageOps
 
 LIMIT = 5 * 1024 * 1024
 slot = threading.BoundedSemaphore(1)
 
 
-def download(url):
+class PhotoError(ValueError):
+    def __init__(self,code):
+        super().__init__('Image inaccessible ou refusée ('+code+').')
+        self.code = code
+
+def download(url, redirects=3):
     if not isinstance(url, str) or len(url)>2048 or not re.fullmatch(r'https://[!-~]+', url):
         raise ValueError()
     parts = urlsplit(url)
@@ -39,10 +44,17 @@ def download(url):
                 target = parts.path or '/'
                 if parts.query:
                     target += '?'+parts.query
-                conn.request('GET',target,headers={'Accept':'image/jpeg,image/png,image/webp'})
+                conn.request('GET',target,headers={'User-Agent':'Cave-Cuisine/1.6','Accept':'image/jpeg,image/png,image/webp'})
                 with conn.getresponse() as res:
-                    if res.status!=200 or res.headers.get_content_type() not in ('image/jpeg','image/webp','image/png'):
-                        raise ValueError()
+                    if res.status in (301,302,303,307,308):
+                        location = res.getheader('Location')
+                        if not redirects or not location:
+                            raise PhotoError('redirect')
+                        return download(urljoin(url,location),redirects-1)
+                    if res.status!=200:
+                        raise PhotoError('HTTP-'+str(res.status))
+                    if res.headers.get_content_type() not in ('image/jpeg','image/webp','image/png','application/octet-stream'):
+                        raise PhotoError('content-type')
                     if int(res.getheader('Content-Length','0'))>LIMIT:
                         raise ValueError()
                     data = bytearray()
@@ -76,7 +88,9 @@ def preview(url):
         raise ValueError('Téléchargement en cours. Réessaie dans un instant.')
     try:
         return thumbnail(download(url))
-    except (OSError,ValueError,OverflowError,http.client.HTTPException,Image.DecompressionBombError,SyntaxError):
-        raise ValueError('Image inaccessible ou refusée. Choisis une autre adresse HTTPS directe ou une photo locale.') from None
+    except PhotoError:
+        raise
+    except (OSError,ValueError,OverflowError,http.client.HTTPException,Image.DecompressionBombError,SyntaxError) as exc:
+        raise PhotoError(type(exc).__name__) from None
     finally:
         slot.release()

@@ -1,3 +1,9 @@
+## 1.6.0
+
+- Import MCP de recettes complètes avec photo obligatoire. Les commandes RECETTE1 sans photoUrl ne sont plus acceptées.
+- Remplacement de photo par RECETTEEDIT1 et suivi par MCP.
+- Vins et recettes : redirections HTTPS vérifiées et code d’erreur de téléchargement.
+
 ## 1.5.0
 
 - Remplacement de photo par MCP sur une référence existante via CAVEEDIT1.

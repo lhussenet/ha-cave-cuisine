@@ -44,8 +44,12 @@ Dans Paramètres → Automatisations et scènes → Scripts, créer un script vi
 Les utilisateurs autorisés à écrire dans la liste locale **Cave Cuisine** peuvent ajouter des recettes. ChatGPT envoie un élément par recette via l’action d’ajout de la liste, avec le préfixe `RECETTE1 ` et un JSON compact sur une seule ligne. Exemple de format fictif à adapter avant envoi.
 
 ```text
-RECETTE1 {"name":"Tartines de chèvre","servings":2,"prep":5,"cook":5,"ingredients":"2 tranches de pain\\n80 g de chèvre","steps":"Répartir le fromage sur le pain.\\nGratiner 5 min sous le gril.","tags":["fromage","apero"]}
+RECETTE1 {"photoUrl":"https://exemple.org/tartines.jpg","name":"Tartines de chèvre","servings":2,"prep":5,"cook":5,"ingredients":"2 tranches de pain\\n80 g de chèvre","steps":"Répartir le fromage sur le pain.\\nGratiner 5 min sous le gril.","tags":["fromage","apero"]}
 ```
+
+Depuis la version 1.6.0, tous les champs de cet exemple sont obligatoires pour les ajouts MCP. Rechercher une photo du plat correspondant, en priorité chez l’auteur de la recette. Utiliser une URL HTTPS publique directe. Sans image valide, aucune fiche partielle n’est créée. Après une erreur de téléchargement, consulter les journaux et envoyer une nouvelle tâche corrigée. Vérifier le résultat en relisant les recettes via MCP.
+
+Pour changer uniquement la photo d’une recette existante, envoyer une tâche telle que `RECETTEEDIT1 {"id":"r1","photoUrl":"https://exemple.org/plat.jpg"}`. Tout utilisateur pouvant écrire dans cette liste peut remplacer les images. Les règles réseau sont les mêmes que pour les vins. L’ancienne photo reste en place en cas d’échec. Les attributs hasPhoto (photo importée), photoStatus, photoRequest et photoError permettent le suivi sans diffuser l’image.
 
 Utiliser des minutes entières pour prep et cook, des retours à la ligne JSON pour les ingrédients et les étapes et au moins un tag parmi boeuf, veau, canard, volaille, agneau, poisson, fruits de mer, fromage, champignon, charcuterie, apero, epice. Indiquer la protéine principale en premier. Le serveur lit la liste chaque minute. **Mes recettes → Actualiser** déclenche une lecture immédiate. Vérifier la présence de la recette avant de cocher la tâche. Une tâche déjà importée, un titre en double ou une fiche invalide ne remplace jamais une recette. Les ajouts n’utilisent pas le panier et ne modifient pas le stock.
 
@@ -93,7 +97,7 @@ CAVEEDIT1 {"id":"v13","changes":{"tags":["poisson","fruits de mer","fromage","ap
 
 La consigne du panier demande à ChatGPT de chercher une photo correspondant à la cuvée et au millésime. Si elle est vérifiée, le champ facultatif `photoUrl` contient son adresse directe HTTPS. Dans **Vérifier et modifier**, contrôler le domaine, toucher **Charger l’image**, vérifier l’aperçu puis enregistrer la fiche. Le serveur contacte alors le site indiqué, qui voit son adresse IP publique. Le panier conserve la copie locale et la validation la transfère à la cave. Une photo existante est préservée lors d’un ajout de quantité. Pour la remplacer, modifier la fiche dans la cave.
 
-Les adresses publiques IPv4 sur le port HTTPS standard sont acceptées sans redirection. Limites de 5 Mio et 12 mégapixels en JPEG, PNG ou WebP. La copie JPEG est réduite à 900 pixels maximum. Si le site bloque le téléchargement ou si le millésime diffère, sélectionner la photo locale. Le connecteur transmet du texte, la photo déposée dans ChatGPT n’est pas automatiquement jointe.
+Les adresses publiques IPv4 sur le port HTTPS standard sont acceptées avec trois redirections HTTPS maximum, chaque destination étant contrôlée. Limites de 5 Mio et 12 mégapixels en JPEG, PNG ou WebP. La copie JPEG est réduite à 900 pixels maximum. Si le site bloque le téléchargement ou si le millésime diffère, sélectionner la photo locale. Le connecteur transmet du texte, la photo déposée dans ChatGPT n’est pas automatiquement jointe.
 
 ## Remplacer une photo via MCP (1.5.0)
 

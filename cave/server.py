@@ -5,10 +5,10 @@ from pathlib import Path
 
 if __package__:
     from .photos import preview
-    from .cookbook import import_recipes, recommendations, recipe_sensor
+    from .cookbook import PREFIXES as RECIPE_PREFIXES, import_recipes, recommendations, recipe_sensor
 else:
     from photos import preview
-    from cookbook import import_recipes, recommendations, recipe_sensor
+    from cookbook import PREFIXES as RECIPE_PREFIXES, import_recipes, recommendations, recipe_sensor
 
 ROOT = Path(__file__).parent
 DATA = Path(os.getenv("CAVE_DATA","/data"))
@@ -174,11 +174,12 @@ def apply_basket(doc):
 def sync_recipes(items=None):
     if items is None:
         items = pending_items()
-    if not any(isinstance(i,dict) and str(i.get('summary','')).strip().startswith('RECETTE1 ') for i in items):
+    if not any(isinstance(i,dict) and str(i.get('summary','')).strip().startswith(RECIPE_PREFIXES) for i in items):
         return 0,0
     doc = read()
+    previous = doc.get("seen",[])
     added,skipped = import_recipes(doc,items)
-    if added and not write(doc, internal=True):
+    if doc.get("seen",[])!=previous and not write(doc, internal=True):
         raise OSError('Concurrent update')
     return added,skipped
 
@@ -239,10 +240,12 @@ def import_wine_updates(doc, items):
                 wine['photoRequest'] = hashlib.sha256(url.encode()).hexdigest()[:16]
                 try:
                     patch['photo'] = preview(url)
-                except ValueError:
+                except ValueError as exc:
+                    wine['photoError'] = getattr(exc,'code','invalid')
                     wine['photoStatus'] = 'failed'
                     skipped += 1
                     continue
+                wine.pop('photoError',None)
                 wine['photoStatus'] = 'saved'
             wine.update(patch)
             seen.add(uid)
@@ -336,7 +339,7 @@ def basket_action(req,items=None):
         for item in items:
             try:
                 uid, summary = item['uid'], item['summary'].strip()
-                if not uid or uid in seen or summary.startswith(('RECETTE1 ', WINE_EDIT_PREFIX)):
+                if not uid or uid in seen or summary.startswith(RECIPE_PREFIXES+(WINE_EDIT_PREFIX,)):
                     continue
                 if not summary.startswith('CAVE1 ') or len(summary)>16000:
                     raise ValueError()
@@ -379,7 +382,7 @@ def messages(wines):
     total=sum(w['quantity'] for w in wines)
     short=[dict({k:w[k] for k in ('id','region','appellation','name','type','year','quantity')},
                 hasPhoto=bool(w.get('photo')),photoStatus=w.get('photoStatus',''),
-                photoRequest=w.get('photoRequest',''),tags=w.get('tags',[]),grapes=w.get('grapes',''),
+                photoError=w.get('photoError',''),photoRequest=w.get('photoRequest',''),tags=w.get('tags',[]),grapes=w.get('grapes',''),
                 drinkFrom=w.get('drinkFrom',''),drinkTo=w.get('drinkTo','')) for w in wines if w['quantity']]
     for key,name,qty,attrs in [('bouteilles','Bouteilles',total,{'references':len(short),'vins':short})]+[
         ('vin_'+hashlib.sha256(w['id'].encode()).hexdigest()[:16],
