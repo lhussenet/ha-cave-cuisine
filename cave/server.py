@@ -183,7 +183,7 @@ def sync_recipes(items=None):
     return added,skipped
 
 WINE_EDIT_PREFIX = 'CAVEEDIT1 '
-WINE_EDIT_FIELDS = {'tags','grapes','aromas','notes','drinkFrom','drinkTo'}
+WINE_EDIT_FIELDS = {'photoUrl','tags','grapes','aromas','notes','drinkFrom','drinkTo'}
 
 def wine_patch(summary, wines):
     """Validate a partial metadata update without allowing any stock or identity change."""
@@ -200,7 +200,11 @@ def wine_patch(summary, wines):
         raise ValueError()
     patch = {}
     for key,value in changes.items():
-        if key=='tags':
+        if key=='photoUrl':
+            if len(changes)!=1 or not isinstance(value,str) or not re.fullmatch(r'https://[!-~]{1,2040}',value):
+                raise ValueError()
+            patch[key] = value
+        elif key=='tags':
             if not isinstance(value,list) or not all(isinstance(t,str) and t in TAGS for t in value):
                 raise ValueError()
             patch[key] = list(dict.fromkeys(value))
@@ -229,12 +233,23 @@ def import_wine_updates(doc, items):
             if not summary.startswith(WINE_EDIT_PREFIX) or not uid or uid in seen:
                 continue
             wine,patch = wine_patch(summary,doc['wines'])
+            if 'photoUrl' in patch:
+                url = patch.pop('photoUrl')
+                seen.add(uid)
+                wine['photoRequest'] = hashlib.sha256(url.encode()).hexdigest()[:16]
+                try:
+                    patch['photo'] = preview(url)
+                except ValueError:
+                    wine['photoStatus'] = 'failed'
+                    skipped += 1
+                    continue
+                wine['photoStatus'] = 'saved'
             wine.update(patch)
             seen.add(uid)
             updated += 1
         except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
             skipped += 1
-    if updated:
+    if len(seen)>len(doc.get('seen',[])):
         doc['seen'] = sorted(seen)
     return updated,skipped
 
@@ -244,8 +259,9 @@ def sync_wine_updates(items=None):
     if not any(isinstance(i,dict) and str(i.get('summary','')).strip().startswith(WINE_EDIT_PREFIX) for i in items):
         return 0,0
     doc = read()
+    previous = doc.get('seen',[])
     updated,skipped = import_wine_updates(doc,items)
-    if updated and not write(doc, internal=True):
+    if doc.get('seen',[])!=previous and not write(doc, internal=True):
         raise OSError('Concurrent update')
     return updated,skipped
 
@@ -362,7 +378,8 @@ def basket_action(req,items=None):
 def messages(wines):
     total=sum(w['quantity'] for w in wines)
     short=[dict({k:w[k] for k in ('id','region','appellation','name','type','year','quantity')},
-                tags=w.get('tags',[]),grapes=w.get('grapes',''),
+                hasPhoto=bool(w.get('photo')),photoStatus=w.get('photoStatus',''),
+                photoRequest=w.get('photoRequest',''),tags=w.get('tags',[]),grapes=w.get('grapes',''),
                 drinkFrom=w.get('drinkFrom',''),drinkTo=w.get('drinkTo','')) for w in wines if w['quantity']]
     for key,name,qty,attrs in [('bouteilles','Bouteilles',total,{'references':len(short),'vins':short})]+[
         ('vin_'+hashlib.sha256(w['id'].encode()).hexdigest()[:16],

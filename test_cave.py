@@ -116,6 +116,34 @@ class TestCave(unittest.TestCase):
         self.assertEqual(self.request()['rev'],12)
         self.request({'action':'confirm','rev':12},403,'/basket',{})
 
+    def test_mcp_photo(self):
+        from unittest.mock import patch
+        w=app.read()['wines'][0]
+        def command(uid, **changes):
+            return dict(uid=uid,summary='CAVEEDIT1 '+json.dumps(dict(id=w['id'],changes=changes)))
+        url='https://producer.example/bottle.jpg?k=123'
+        photo='data:image/jpeg;base64,YQ=='
+        item=command('success',photoUrl=url)
+        with patch.object(app,'preview',return_value=photo) as fetch:
+            self.assertEqual(app.sync_wine_updates([item,item,command('bad',photoUrl=url,notes='no'),
+                command('http',photoUrl='http://localhost')]),(1,2))
+            fetch.assert_called_once_with(url)
+        saved=app.read()['wines'][0]
+        self.assertEqual(saved['photo'],photo)
+        self.assertEqual(saved['photoStatus'],'saved')
+        self.assertEqual(saved['quantity'],w['quantity'])
+        bad=command('fail',photoUrl=url+'4')
+        with patch.object(app,'preview',side_effect=ValueError) as fetch:
+            self.assertEqual(app.sync_wine_updates([bad]),(0,1))
+            self.assertEqual(app.sync_wine_updates([bad,item]),(0,0))
+            fetch.assert_called_once()
+        wines=app.read()['wines']
+        self.assertEqual(wines[0]['photo'],photo)
+        attrs=next(app.messages(wines))[3]
+        self.assertEqual(attrs['vins'][0]['photoStatus'],'failed')
+        self.assertNotIn(url,json.dumps(attrs))
+        self.assertNotIn(photo,json.dumps(attrs))
+
     def test_wine_metadata_updates(self):
         from unittest.mock import patch
         initial=self.request()

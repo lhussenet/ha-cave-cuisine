@@ -1,3 +1,8 @@
+## 1.5.0
+
+- Remplacement de photo par MCP sur une référence existante via CAVEEDIT1.
+- Conservation de la photo en cas d’échec et suivi du résultat dans l’inventaire.
+
 ## 1.4.2
 
 - Relève automatique des fiches de vin, bandeau dans le module et notification persistante Home Assistant.

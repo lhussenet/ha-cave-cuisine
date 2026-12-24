@@ -84,7 +84,7 @@ CAVEEDIT1 {"id":"v13","changes":{"tags":["poisson","fruits de mer","fromage","ap
 ```
 
 - Les champs autorisés dans `changes` sont `tags` (clés de la liste d’accords), `grapes`, `aromas`, `notes` (textes), `drinkFrom` et `drinkTo` (années entières ou valeur vide). Les champs omis restent inchangés. Pour les tags, fournir le tableau complet voulu. Pour les notes, le texte fourni remplace les notes existantes : ne les modifier que sur demande.
-- Aucun changement de quantité, de référence, de photo, de millésime ou d’identité n’est accepté. L’identifiant doit correspondre à un vin existant ; une commande invalide n’est pas appliquée. Les auteurs autorisés à écrire dans cette liste peuvent modifier ces métadonnées.
+- Aucun changement de quantité, de référence, de millésime ou d’identité n’est accepté. L’identifiant doit correspondre à un vin existant ; une commande invalide n’est pas appliquée. Les auteurs autorisés à écrire dans cette liste peuvent modifier ces métadonnées.
 - La commande est traitée au prochain passage du serveur (environ une minute), ou immédiatement via **Ma cave → Actualiser**. Elle ne passe pas par le panier. Les accords des recettes sont recalculés, et le capteur d’inventaire publie les tags, cépages et période de dégustation (pas de notes ni de photos).
 - Chaque identifiant de tâche traité est mémorisé : les modifications ne sont pas rejouées après redémarrage. Vérifier la fiche et ses accords avant d’archiver la tâche. Pour corriger une demande déjà appliquée, envoyer une nouvelle tâche.
 - Pour chaque nouveau vin, proposer des accords adaptés, renseigner la période indicative et les cépages si vérifiables. Utiliser des champs vides pour les informations réellement inconnues, sans inventer de composition.
@@ -94,6 +94,16 @@ CAVEEDIT1 {"id":"v13","changes":{"tags":["poisson","fruits de mer","fromage","ap
 La consigne du panier demande à ChatGPT de chercher une photo correspondant à la cuvée et au millésime. Si elle est vérifiée, le champ facultatif `photoUrl` contient son adresse directe HTTPS. Dans **Vérifier et modifier**, contrôler le domaine, toucher **Charger l’image**, vérifier l’aperçu puis enregistrer la fiche. Le serveur contacte alors le site indiqué, qui voit son adresse IP publique. Le panier conserve la copie locale et la validation la transfère à la cave. Une photo existante est préservée lors d’un ajout de quantité. Pour la remplacer, modifier la fiche dans la cave.
 
 Les adresses publiques IPv4 sur le port HTTPS standard sont acceptées sans redirection. Limites de 5 Mio et 12 mégapixels en JPEG, PNG ou WebP. La copie JPEG est réduite à 900 pixels maximum. Si le site bloque le téléchargement ou si le millésime diffère, sélectionner la photo locale. Le connecteur transmet du texte, la photo déposée dans ChatGPT n’est pas automatiquement jointe.
+
+## Remplacer une photo via MCP (1.5.0)
+
+Utiliser l’outil MCP existant d’ajout à la liste Cave Cuisine. Vérifier sur le site du producteur la référence, la cuvée et le millésime avant envoi. En cas de doute ne rien envoyer. Exemple fictif avec un champ exclusif :
+
+```
+CAVEEDIT1 {"id":"v13","changes":{"photoUrl":"https://producteur.example/cuvee-2021.jpg"}}
+```
+
+Toute personne autorisée à écrire dans cette liste peut ainsi remplacer directement une photo hors panier et déclencher un téléchargement public depuis Home Assistant. Le serveur vérifie le fichier, sans vérifier l’identité du producteur. Les limites ci-dessus s’appliquent. L’adresse reste dans la tâche. Une erreur conserve la photo et exige une nouvelle tâche pour réessayer. Relire l’attribut vins après synchronisation. hasPhoto indique la présence d’une image, photoStatus le dernier résultat (saved ou failed), photoRequest les 16 premiers caractères hexadécimaux du SHA-256 de l’URL. Aucun contenu d’image n’est publié dans MQTT.
 
 ## Panier de photos ChatGPT
 

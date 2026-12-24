@@ -199,7 +199,7 @@ if(el.dataset.recipe){go('recipe',el.dataset.recipe);return}
 const a=el.dataset.action;const w=wines.find(w=>w.id===activeId);const r=recipes.find(r=>r.id===activeId);
 switch(a){
 case 'copy-edit-prompt':{
-  const instruction='Consulte ma cave et récupère l’identifiant exact du vin. Pour modifier sa fiche sans changer le stock, ajoute à la liste Home Assistant Cave Cuisine un intitulé CAVEEDIT1 suivi d’un espace et d’un objet JSON compact {"id":"identifiant exact","changes":{...}}. Champs permis : tags (tableau parmi '+Object.keys(TAGS).join(', ')+'), grapes, aromas, notes (textes), drinkFrom et drinkTo (années entières indicatives). Ne transmets que les champs à modifier. Ne jamais utiliser CAVE1 pour une correction. Vérifie les accords après synchronisation.'
+  const instruction='Consulte ma cave et récupère l’identifiant exact du vin. Pour modifier sa fiche sans changer le stock, ajoute à la liste Home Assistant Cave Cuisine un intitulé CAVEEDIT1 suivi d’un espace et d’un objet JSON compact {"id":"identifiant exact","changes":{...}}. Champs permis : tags (tableau parmi '+Object.keys(TAGS).join(', ')+'), grapes, aromas, notes (textes), drinkFrom et drinkTo (années entières indicatives). Pour une photo, envoie uniquement photoUrl dans changes avec une URL HTTPS directe du producteur après vérification de la cuvée et du millésime. En cas de doute, conserve la photo actuelle. Ne transmets que les champs à modifier. Ne jamais utiliser CAVE1 pour une correction. Vérifie les accords après synchronisation.'
   try{await navigator.clipboard.writeText(instruction);toast('Consigne copiée.')}catch{prompt('Copie cette consigne',instruction)}
   break
 }
