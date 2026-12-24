@@ -1,3 +1,7 @@
+## 1.6.2
+
+- Inventaire et fiches des vins : cadres uniformes par format d’écran, photos centrées sans recadrage ni déformation.
+
 ## 1.6.1
 
 - Photos de vins et de recettes : vérifier le fichier par décodage JPEG, PNG ou WebP même si le serveur annonce un type incorrect. Signaler les réponses HTML.
