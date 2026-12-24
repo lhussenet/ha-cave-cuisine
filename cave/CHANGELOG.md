@@ -1,3 +1,7 @@
+## 1.8.1
+
+- Ma cave affiche la quantité proposée avec les boutons − et + sur une ligne. La coche valide uniquement cette référence. Revenir au stock initial annule la proposition.
+
 ## 1.8.0
 
 - Ma cave conserve une seule action en tête de page, + Ajouter. Les raccourcis − et + sur chaque vin affichent une confirmation avant modification.

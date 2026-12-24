@@ -111,7 +111,7 @@ glass:'<path d="M8 3h8l2 7a6 6 0 0 1-12 0l2-7zm4 13v5m-4 0h8M7 10h10"/>',home:'<
 const btn=(label,action,ico='',cls='')=>'<button class="btn '+cls+'" data-action="'+action+'">'+(ico?icon(ico):'')+e(label)+'</button>';
 function navButton(v,label,ico,mobile=false){return '<button class="'+(mobile?'':'nav-btn ') +((view===v||(v==='wines'&&view==='wine')||(v==='recipes'&&view==='recipe'))?'active':'')+'" data-nav="'+v+'">'+icon(ico)+'<span>'+label+'</span></button>'}
 function brand(){return '<button class="brand" data-nav="home"><span class="brand-mark">'+icon('glass')+'</span><span><h2>Cave &amp; Cuisine</h2><small>Le plaisir des accords</small></span></button>'}
-function shell(content){return '<div class="mobile-nav">'+brand()+'<div class="mobile-links">'+navButton('home','Accueil','home',true)+navButton('wines','Cave','bottle',true)+navButton('recipes','Recettes','book',true)+navButton('settings','Paramètres','settings',true)+'</div></div><div class="shell"><aside>'+brand()+'<div class="nav-label">Ma collection</div>'+navButton('home','Vue d’ensemble','home')+navButton('wines','Ma cave','bottle')+navButton('recipes','Mes recettes','book')+'<div class="nav-bottom">'+navButton('settings','Paramètres','settings')+'<p class="demo">Version 1.8.0</p></div></aside><main class="main">'+content+'</main></div>'}
+function shell(content){return '<div class="mobile-nav">'+brand()+'<div class="mobile-links">'+navButton('home','Accueil','home',true)+navButton('wines','Cave','bottle',true)+navButton('recipes','Recettes','book',true)+navButton('settings','Paramètres','settings',true)+'</div></div><div class="shell"><aside>'+brand()+'<div class="nav-label">Ma collection</div>'+navButton('home','Vue d’ensemble','home')+navButton('wines','Ma cave','bottle')+navButton('recipes','Mes recettes','book')+'<div class="nav-bottom">'+navButton('settings','Paramètres','settings')+'<p class="demo">Version 1.8.1</p></div></aside><main class="main">'+content+'</main></div>'}
 function go(v,x=''){view=v;activeId=x;if(v==='wines'&&x!=='return'){search='';type='all';region=x||'all'}if(v==='recipes')recipeSearch='';render();window.scrollTo({top:0,behavior:'instant'})}
 function stats(){let inventory=wines.filter(w=>w.quantity>0);return '<div class="stats">'+[
 ['bottle',wines.reduce((s,w)=>s+Number(w.quantity||0),0),'Bouteilles en cave'],['glass',inventory.length,'Références disponibles'],['map',new Set(inventory.map(w=>w.region)).size,'Régions viticoles'],['book',recipes.length,'Recettes maison']].map(([i,n,l])=>'<div class="stat"><span class="stat-icon">'+icon(i)+'</span><div><strong>'+n+'</strong><div class="stat-label">'+l+'</div></div></div>').join('')+'</div>'}
@@ -128,11 +128,27 @@ function duration(n){n=Number(n)||0;return n>=60?Math.floor(n/60)+' h'+(n%60?' '
 
 
 function filteredWines(){let s=search.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return wines.filter(w=>(region==='all'||w.region===region)&&(type==='all'||w.type===type)&&[w.name,w.appellation,w.year,w.grapes,regionName(w.region)].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(s))}
+const pendingStock=new Map()
+function proposedStock(w){
+  const draft=pendingStock.get(w.id)
+  if(draft && draft.before===w.quantity)return draft.after
+  pendingStock.delete(w.id)
+  return w.quantity
+}
+function stockControls(w){
+  const n=proposedStock(w),changed=n!==w.quantity
+  const control=(action,sign,label,disabled=false)=>'<button data-action="qty-'+action+'" data-stock="'+e(w.id)+'" aria-label="'+label+' · '+e(w.name)+' '+e(w.year)+'"'+(disabled?' disabled':'')+'>'+sign+'</button>'
+  return '<span class="pill'+(changed?' pending':'')+'" aria-live="polite">'+n+' bouteille'+(n!==1?'s':'')+'</span>'+
+    control('minus','−','Retirer une bouteille',n===0)+control('plus','+','Ajouter une bouteille',n===9999)+
+    (changed?control('apply',icon('check'),'Valider le stock de '+w.quantity+' à '+n):'')
+}
 function stockCard(w){
-  const control=(action,sign,label,disabled)=>'<button data-action="qty-'+action+'" data-stock="'+e(w.id)+'" aria-label="'+label+' une bouteille de '+e(w.name)+' '+e(w.year)+'"'+(disabled?' disabled':'')+'>'+sign+'</button>'
-  return '<article class="card stock-card">'+wineCard(w)+'<div class="stock-actions">'+
-    control('minus','−','Retirer',w.quantity<=0)+'<span>1 bouteille</span>'+
-    control('plus','+','Ajouter',w.quantity>=9999)+'</div></article>'
+  return '<article class="card stock-card"><div class="bottle-bg">'+bottle(w)+'</div>'+
+    '<div class="wine-content"><div class="wine-type" style="color:'+colors[w.type]+'"><span class="dot" style="background:'+colors[w.type]+'"></span>'+e(w.type)+' · '+e(w.year)+'</div>'+
+    '<h3><button data-wine="'+e(w.id)+'">'+e(w.name)+'</button></h3>'+
+    '<div class="wine-app">'+e(w.appellation)+' · '+e(regionName(w.region))+'</div>'+
+    '<small>'+recipes.filter(r=>matches(w,r)).length+' accord(s)</small></div>'+
+    '<div class="stock-actions">'+stockControls(w)+'</div></article>'
 }
 function wineItems(){let list=filteredWines();return '<div class="count-text">'+list.length+' référence'+(list.length!==1?'s':'')+(region!=='all'?' · '+e(regionName(region)):'')+'</div><div class="wine-grid" style="margin-top:12px">'+(list.length?list.map(stockCard).join(''):'<div class="empty-state">Aucun vin ne correspond aux filtres.</div>')+'</div>'}
 function wineFilter(id,label,symbol,value,options){
@@ -166,7 +182,11 @@ function movementLog(){
   return '<section class="card pad movement-log"><h2>Historique</h2>'+(rows?'<ul>'+rows+'</ul>':'<p>Aucun mouvement de bouteilles enregistré.</p>')+'</section>'
 }
 function settings(){return '<div class="topbar"><div><div class="eyebrow">Ma collection</div><h1>Paramètres</h1><p class="lede">Conservez une copie de votre cave et de vos recettes.</p><a class="btn" href="cave-card.js" download="cave-card.js">Télécharger la carte Home Assistant</a></div></div><section class="card pad"><h2>Inventaire</h2><div class="support-actions">'+btn('Copier l’inventaire','copy-stock')+btn('Copier la consigne de mise à jour','copy-edit-prompt')+'</div></section><section class="card pad" style="margin-top:18px"><h2>Mes données</h2><p>Les données sont partagées sur le serveur Home Assistant. La page active se synchronise toutes les 5 secondes.</p><div class="support-actions">'+btn('Exporter en JSON','export','download','primary')+btn('Importer une sauvegarde','import','book')+'</div><input id="import-file" type="file" accept=".json,application/json" hidden><div class="notice">Exportez vos données avant tout remplacement de la collection.</div></section><section class="card pad" style="margin-top:18px"><h2>Reconnaissance des bouteilles</h2><p>Le scanner permet de photographier l’étiquette puis de compléter la fiche. Une analyse dans ChatGPT peut être importée manuellement depuis une réponse JSON. </p><div class="support-actions">'+btn('Essayer le scanner','scan','camera')+'</div></section>'+movementLog()}
-function render(){const content=view==='basket'?basketPage():view==='home'?home():view==='wines'?winePage():view==='wine'?wineDetail(wines.find(w=>w.id===activeId)):view==='recipes'?recipeList():view==='recipe'?recipeDetail(recipes.find(r=>r.id===activeId)):settings();$('#app').innerHTML=shell(basketNotice()+content);const card=$('cave-cuisine-card');if(card){card.inventory=wines;card.addEventListener('select-region',event=>go('wines',event.detail))}}
+function render(){
+  for(const [key,draft] of pendingStock){
+    if(wines.find(v=>v.id===key)?.quantity!==draft.before)pendingStock.delete(key)
+  }
+  const content=view==='basket'?basketPage():view==='home'?home():view==='wines'?winePage():view==='wine'?wineDetail(wines.find(w=>w.id===activeId)):view==='recipes'?recipeList():view==='recipe'?recipeDetail(recipes.find(r=>r.id===activeId)):settings();$('#app').innerHTML=shell(basketNotice()+content);const card=$('cave-cuisine-card');if(card){card.inventory=wines;card.addEventListener('select-region',event=>go('wines',event.detail))}}
 function modal(title,body){$('#overlay').innerHTML='<div class="overlay" role="presentation"><section class="modal" role="dialog" aria-modal="true" aria-label="'+e(title)+'"><div class="modal-head"><h2>'+e(title)+'</h2><button class="close" data-action="close" aria-label="Fermer">×</button></div>'+body+'</section></div>';document.body.style.overflow='hidden'}
 function close(){basketEdit=''; $('#overlay').innerHTML='';document.body.style.overflow='';photo='';editId=''}
 const input=(label,key,value='',kind='text',extra='')=>'<div class="field"><label for="f-'+key+'">'+label+'</label><input id="f-'+key+'" name="'+key+'" type="'+kind+'" value="'+e(value)+'" '+extra+'></div>';
@@ -242,10 +262,32 @@ case 'scan-manual':wineForm({},true);break;
 case 'scan-demo':$('#scan-json').value=JSON.stringify({name:'Cuvée des Églantiers',appellation:'Sancerre',region:'loire',type:'Blanc',year:2023,grapes:'Sauvignon blanc',aromas:'Agrumes et minéralité (profil fictif)',drinkFrom:2024,drinkTo:2028,tags:['poisson','fruits de mer','fromage']},null,2);toast('Exemple fictif inséré.');break;
 case 'copy-prompt':try{await navigator.clipboard.writeText(SCAN_PROMPT);toast('Consigne copiée.')}catch{window.prompt('Copiez cette consigne :',SCAN_PROMPT)}break;
 case 'scan-import':try{const raw=$('#scan-json').value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');const obj=JSON.parse(raw);if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error();wineForm({...obj,id:'',region:REGIONS.some(r=>r[0]===obj.region)?obj.region:'',type:Object.keys(colors).includes(obj.type)?obj.type:'',tags:Array.isArray(obj.tags)?obj.tags:[],year:obj.year||'',quantity:1},true);toast('Vérifiez les données avant d’enregistrer.')}catch{toast('JSON invalide. Copiez l’objet fourni par ChatGPT.')}break;
+case 'qty-apply':{
+  if(!w||busy||!el.dataset.stock)return
+  const next=proposedStock(w)
+  if(next===w.quantity)return
+  w.quantity=next
+  if(!await save(true))return
+  pendingStock.delete(w.id)
+  render()
+  toast('Stock validé.')
+  break
+}
 case 'qty-minus':
 case 'qty-plus':{
   if(!w||busy)return
-  const next=w.quantity+(a==='qty-plus'?1:-1)
+  const delta=a==='qty-plus'?1:-1
+  if(el.dataset.stock){
+    const next=proposedStock(w)+delta
+    if(next<0||next>9999)return
+    if(next===w.quantity)pendingStock.delete(w.id)
+    else pendingStock.set(w.id,{before:w.quantity,after:next})
+    const bar=el.closest('.stock-actions')
+    bar.innerHTML=stockControls(w)
+    bar.querySelector?.('[data-action="'+a+'"]')?.focus({preventScroll:true})
+    return
+  }
+  const next=w.quantity+delta
   if(next<0||next>9999||!confirmStock(w,w.quantity,next))return
   w.quantity=next
   if(!await save(true))return

@@ -57,7 +57,7 @@ La sélection locale privilégie la famille principale, les autres accords étiq
 
 ## Stock et historique depuis la version 1.8.0
 
-Dans **Ma cave**, les raccourcis − et + proposent le retrait ou l’ajout d’une bouteille. Vérifier la référence, le millésime et les quantités avant de confirmer. Une annulation laisse le stock inchangé. La validation du panier ou du remplacement par une sauvegarde confirme toutes les variations correspondantes.
+Dans **Ma cave**, les raccourcis − et + proposent le retrait ou l’ajout d’une bouteille. Le compteur affiche immédiatement la quantité proposée. Valider chaque vin avec la coche verte pour enregistrer le mouvement. Revenir à la quantité initiale annule la proposition. Les propositions ne sont pas conservées au rechargement de la page. Une annulation laisse le stock inchangé. La validation du panier ou du remplacement par une sauvegarde confirme toutes les variations correspondantes.
 
 **Paramètres → Historique** présente les mouvements enregistrés depuis la mise à jour, les plus récents en premier. La base SQLite conserve les mouvements même après suppression d’une fiche. Une restauration JSON conserve le journal local et enregistre les différences de stock. Pour sauvegarder la base complète, utiliser la sauvegarde Home Assistant.
 
