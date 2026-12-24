@@ -7,10 +7,17 @@ const wine = {id:'sample', name:'Clos <test>',type:'Rouge',year:2022,region:'lan
 const context = {
   document:{body:{style:{}},addEventListener:(name,fn)=>handlers[name]=fn,
     querySelector:key=>({'#app':app,'#overlay':overlay,'#toast':{}})[key]},
-  window:{scrollTo(){}},confirm:()=>true,setTimeout(){},clearTimeout(){},
+  window:{scrollTo(){},setInterval(fn,ms){assert.equal(ms,5000);handlers.tick=fn}},confirm:()=>true,setTimeout(){},clearTimeout(){},
   fetch:async (url,options)=>{
+    if(url==='revision'){actions.push(url);return {ok:true,json:async()=>({rev:4})}}
+    if(url==='api'&&options.method==='POST'){
+      const data=JSON.parse(options.body)
+      assert.equal(data.stockConfirmed,true)
+      actions.push(data.wines[0].quantity)
+      return {ok:true,json:async()=>({rev:5})}
+    }
     if(url==='api')return {ok:true,json:async()=>edited?{wines:[{...wine,tags:['fromage']}],recipes:[],rev:4}:{wines:[],recipes:[],rev:1}}
-    if(url==='wine-sync'){edited=true;actions.push(url);return {ok:true,json:async()=>({updated:1,skipped:0})}}
+
     assert.equal(url,'basket')
     const {action}=JSON.parse(options.body)
     actions.push(action)
@@ -30,10 +37,31 @@ async function run(){
   await click('basket-confirm')
   assert.deepEqual(actions,['sync','confirm'])
   assert.match(app.innerHTML,/Panier \(0\)/)
-  await click('refresh-wines')
-  assert.deepEqual(actions,['sync','confirm','wine-sync'])
+  edited=true
+  context.document.hidden=true
+  await handlers.tick()
+  context.document.hidden=false
+  overlay.firstChild={}
+  await handlers.tick()
+  overlay.firstChild=null
+  assert.deepEqual(actions,['sync','confirm'])
+  await handlers.tick()
+  assert.deepEqual(actions,['sync','confirm','revision'])
   assert.equal(vm.runInNewContext('wines[0].quantity',context),2)
   assert.equal(vm.runInNewContext('wines[0].tags.join(",")',context),'fromage')
+  vm.runInContext("go('wines')",context)
+  assert.equal(app.innerHTML.match(/data-action="new-wine"/g).length,1)
+  assert.doesNotMatch(app.innerHTML,/Actualiser|Scanner une étiquette|Ajouter un vin/)
+  const quick=action=>handlers.click({target:{closest:()=>({dataset:{action,stock:'sample'}})}})
+  context.confirm=()=>false
+  await quick('qty-minus')
+  assert.equal(vm.runInContext('wines[0].quantity',context),2)
+  context.confirm=()=>true
+  await quick('qty-plus')
+  assert.equal(actions.at(-1),3)
+  vm.runInContext("go('settings')",context)
+  assert.match(app.innerHTML,/Historique/)
+  assert.doesNotMatch(app.innerHTML,/Collection fictive|Tester la communication/)
   console.log('Panier et actualisation des fiches OK')
 }
 run().catch(error=>{console.error(error);process.exitCode=1})

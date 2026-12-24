@@ -8,19 +8,19 @@ La vue d’ensemble affiche la carte de France sans liste de vins. Toucher le no
 
 ## Installer
 
-1. Sauvegarder Home Assistant. Si vous avez utilisé le prototype, exporter son JSON depuis le navigateur d'origine dans Données et sauvegarde. Ce fichier contiendra les photos personnelles.
+1. Sauvegarder Home Assistant. Si vous avez utilisé le prototype, exporter son JSON depuis le navigateur d'origine dans Paramètres. Ce fichier contiendra les photos personnelles.
 2. Pour la carte et les capteurs, démarrer l’application officielle Mosquitto broker et configurer l’intégration MQTT avec la découverte activée (préfixe homeassistant). Réutiliser le service existant si déjà présent. Le module demande les paramètres MQTT au Supervisor. Un courtier externe seul ne suffit pas pour cette version. L’application Ingress reste utilisable sans MQTT.
 3. Choisir UNE méthode. Depuis une archive, extraire le répertoire cave et le copier dans le partage Samba local_apps. Le fichier doit être local_apps/cave/config.yaml. Sur une version antérieure utilisant le partage addons, employer addons/cave. Dans Paramètres → Applications → Installer une application, menu ⋮ → Rechercher les mises à jour. Sélectionner Cave & Cuisine dans les applications locales.
 4. Si le dépôt GitHub est accessible au Supervisor, autre méthode possible au lieu de la copie locale. Dans la boutique d’applications → ⋮ → Dépôts, ajouter https://github.com/lhussenet/ha-cave-cuisine puis sélectionner Cave & Cuisine. Ne pas installer les deux exemplaires.
 5. Installer. Avant le premier démarrage, laisser demo activé pour 40 références, 86 bouteilles et huit recettes, ou le désactiver pour partir de zéro. Cette option ne modifie jamais une base déjà créée. Garder mqtt activé pour la carte du tableau de bord. Démarrer, activer le démarrage automatique et l’affichage dans la barre latérale. Ouvrir l’interface.
-6. Si nécessaire, importer le JSON dans Données et sauvegarde. L’import remplace la collection partagée après confirmation. Les boutons + et − de la fiche du vin changent le stock. Une référence à zéro reste dans Ma cave, mais disparaît de la carte. La première vue ne présente aucune recette. Le carnet de recettes est séparé. La photo d’un vin peut être jointe avec saisie manuelle ou import de la réponse JSON de ChatGPT. Aucun appel automatique à OpenAI.
+6. Si nécessaire, importer le JSON dans Paramètres. L’import remplace la collection partagée après confirmation. Les boutons + et − de la fiche du vin changent le stock. Une référence à zéro reste dans Ma cave, mais disparaît de la carte. La première vue ne présente aucune recette. Le carnet de recettes est séparé. La photo d’un vin peut être jointe avec saisie manuelle ou import de la réponse JSON de ChatGPT. Aucun appel automatique à OpenAI.
 7. Inclure l’application dans les sauvegardes HA. Pour migrer entre installation locale et dépôt, exporter le JSON puis arrêter l’ancienne instance avant de démarrer la nouvelle et d’importer. Ne pas partager le fichier exporté. Limite de 32 Mio par enregistrement, photos comprises. Recharger la page après une modification sur un autre appareil. Une écriture concurrente est refusée.
 
 ## Ajouter la carte au tableau de bord Sarry
 
 Dans Outils de développement → États, vérifier sensor.cave_cuisine_bouteilles et son attribut vins. Si HA lui donne un autre identifiant, utiliser celui effectivement affiché dans le YAML ci-dessous.
 
-Copier uniquement cave/dist/cave-card.js dans le sous-dossier www du dossier contenant configuration.yaml. On peut aussi télécharger ce fichier dans Données et sauvegarde. Ne placer aucune sauvegarde ni base dans www. Redémarrer HA si le dossier www vient d’être créé. Dans Paramètres → Tableaux de bord → ⋮ → Ressources, ajouter /local/cave-card.js?v=1.0.1 comme module JavaScript. Activer le mode avancé du profil si nécessaire. Recharger la page.
+Copier uniquement cave/dist/cave-card.js dans le sous-dossier www du dossier contenant configuration.yaml. On peut aussi télécharger ce fichier dans Paramètres. Ne placer aucune sauvegarde ni base dans www. Redémarrer HA si le dossier www vient d’être créé. Dans Paramètres → Tableaux de bord → ⋮ → Ressources, ajouter /local/cave-card.js?v=1.0.1 comme module JavaScript. Activer le mode avancé du profil si nécessaire. Recharger la page.
 
 Dans Sarry, modifier le tableau de bord et ajouter une carte manuelle.
 
@@ -51,13 +51,21 @@ Depuis la version 1.6.0, tous les champs de cet exemple sont obligatoires pour l
 
 Pour changer uniquement la photo d’une recette existante, envoyer une tâche telle que `RECETTEEDIT1 {"id":"r1","photoUrl":"https://exemple.org/plat.jpg"}`. Tout utilisateur pouvant écrire dans cette liste peut remplacer les images. Les règles réseau sont les mêmes que pour les vins. L’ancienne photo reste en place en cas d’échec. Les attributs hasPhoto (photo importée), photoStatus, photoRequest et photoError permettent le suivi sans diffuser l’image.
 
-Utiliser des minutes entières pour prep et cook, des retours à la ligne JSON pour les ingrédients et les étapes et au moins un tag parmi boeuf, veau, canard, volaille, agneau, poisson, fruits de mer, fromage, champignon, charcuterie, apero, epice. Indiquer la protéine principale en premier. Le serveur lit la liste chaque minute. **Mes recettes → Actualiser** déclenche une lecture immédiate. Vérifier la présence de la recette avant de cocher la tâche. Une tâche déjà importée, un titre en double ou une fiche invalide ne remplace jamais une recette. Les ajouts n’utilisent pas le panier et ne modifient pas le stock.
+Utiliser des minutes entières pour prep et cook, des retours à la ligne JSON pour les ingrédients et les étapes et au moins un tag parmi boeuf, veau, canard, volaille, agneau, poisson, fruits de mer, fromage, champignon, charcuterie, apero, epice. Indiquer la protéine principale en premier. Le serveur relève la liste automatiquement. Vérifier la présence de la recette avant de cocher la tâche. Une tâche déjà importée, un titre en double ou une fiche invalide ne remplace jamais une recette. Les ajouts n’utilisent pas le panier et ne modifient pas le stock.
 
 La sélection locale privilégie la famille principale, les autres accords étiquetés, le style du vin selon le plat et la période de dégustation indicative. Elle est recalculée après modification des recettes ou du stock. Les bouteilles à zéro sont exclues. Les propositions restent indicatives et peuvent être moins de trois.
 
+## Stock et historique depuis la version 1.8.0
+
+Dans **Ma cave**, les raccourcis − et + proposent le retrait ou l’ajout d’une bouteille. Vérifier la référence, le millésime et les quantités avant de confirmer. Une annulation laisse le stock inchangé. La validation du panier ou du remplacement par une sauvegarde confirme toutes les variations correspondantes.
+
+**Paramètres → Historique** présente les mouvements enregistrés depuis la mise à jour, les plus récents en premier. La base SQLite conserve les mouvements même après suppression d’une fiche. Une restauration JSON conserve le journal local et enregistre les différences de stock. Pour sauvegarder la base complète, utiliser la sauvegarde Home Assistant.
+
+La page visible vérifie la révision toutes les cinq secondes. Les formulaires ouverts et les saisies en cours suspendent le remplacement de la vue. Sans page active, le serveur relève la liste Home Assistant environ une fois par minute.
+
 ## Consulter la cave depuis ChatGPT
 
-Dans **Données → Tester la communication**, comparer le stock SQLite avec le capteur `sensor.cave_cuisine_bouteilles` et le contenu de son attribut `vins`. Le diagnostic demande aussi le catalogue `tools/list` au serveur local `/api/mcp` sans exécuter de script. L’identité du Supervisor et l’adresse du serveur peuvent différer de celles du connecteur ChatGPT. Un refus de cette requête ne démontre pas une panne du connecteur.
+Dans les outils de développement de Home Assistant, comparer le stock affiché par la cave avec le capteur `sensor.cave_cuisine_bouteilles` et son attribut `vins`.
 
 - Si le capteur est introuvable, vérifier son identifiant dans les États et la publication MQTT.
 - Si le stock est identique, la chaîne SQLite → MQTT → Home Assistant fonctionne. [GetLiveContext](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/homeassistant/llm.py#L106) filtre les attributs et omet `vins`. Il ignore aussi les scripts qui disposent de leurs [propres outils](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/script/llm.py).
@@ -81,7 +89,7 @@ mode: single
 
 ## Modifier une fiche de vin depuis ChatGPT (1.4.0)
 
-Dans **Données → Copier la consigne de mise à jour**, copier la consigne si nécessaire. Pour modifier une référence existante, consulter la cave afin de récupérer son identifiant `id` exact, puis ajouter une tâche dans **Cave Cuisine** (`todo.cave_cuisine`) avec le préfixe `CAVEEDIT1 ` et un JSON compact sur une seule ligne. Exemple fictif :
+Dans **Paramètres → Copier la consigne de mise à jour**, copier la consigne si nécessaire. Pour modifier une référence existante, consulter la cave afin de récupérer son identifiant `id` exact, puis ajouter une tâche dans **Cave Cuisine** (`todo.cave_cuisine`) avec le préfixe `CAVEEDIT1 ` et un JSON compact sur une seule ligne. Exemple fictif :
 
 ```text
 CAVEEDIT1 {"id":"v13","changes":{"tags":["poisson","fruits de mer","fromage","apero"],"drinkFrom":2024,"drinkTo":2027}}
@@ -89,7 +97,7 @@ CAVEEDIT1 {"id":"v13","changes":{"tags":["poisson","fruits de mer","fromage","ap
 
 - Les champs autorisés dans `changes` sont `tags` (clés de la liste d’accords), `grapes`, `aromas`, `notes` (textes), `drinkFrom` et `drinkTo` (années entières ou valeur vide). Les champs omis restent inchangés. Pour les tags, fournir le tableau complet voulu. Pour les notes, le texte fourni remplace les notes existantes : ne les modifier que sur demande.
 - Aucun changement de quantité, de référence, de millésime ou d’identité n’est accepté. L’identifiant doit correspondre à un vin existant ; une commande invalide n’est pas appliquée. Les auteurs autorisés à écrire dans cette liste peuvent modifier ces métadonnées.
-- La commande est traitée au prochain passage du serveur (environ une minute), ou immédiatement via **Ma cave → Actualiser**. Elle ne passe pas par le panier. Les accords des recettes sont recalculés, et le capteur d’inventaire publie les tags, cépages et période de dégustation (pas de notes ni de photos).
+- La commande est traitée au prochain passage du serveur. Elle ne passe pas par le panier. Les accords des recettes sont recalculés, et le capteur d’inventaire publie les tags, cépages et période de dégustation (pas de notes ni de photos).
 - Chaque identifiant de tâche traité est mémorisé : les modifications ne sont pas rejouées après redémarrage. Vérifier la fiche et ses accords avant d’archiver la tâche. Pour corriger une demande déjà appliquée, envoyer une nouvelle tâche.
 - Pour chaque nouveau vin, proposer des accords adaptés, renseigner la période indicative et les cépages si vérifiables. Utiliser des champs vides pour les informations réellement inconnues, sans inventer de composition.
 
@@ -111,12 +119,12 @@ Toute personne autorisée à écrire dans cette liste peut ainsi remplacer direc
 
 ## Panier de photos ChatGPT
 
-Les ajouts sont relevés chaque minute, même application fermée. Un bandeau apparaît dans le module ouvert (vérification toutes les dix secondes hors saisie) et une notification persistante Home Assistant reste active jusqu’à ce que le panier soit vidé ou que vous la masquiez. Il ne s’agit pas d’une notification push iOS. Le bouton Actualiser de Ma cave relève aussi le panier immédiatement. Seule sa validation modifie le stock.
+Les ajouts sont relevés chaque minute, même application fermée. Un bandeau apparaît dans le module ouvert (vérification toutes les cinq secondes hors saisie) et une notification persistante Home Assistant reste active jusqu’à ce que le panier soit vidé ou que vous la masquiez. Il ne s’agit pas d’une notification push iOS. Seule sa validation modifie le stock.
 
 1. Dans Home Assistant, actualiser les dépôts de la boutique des applications, sauvegarder puis mettre à jour Cave & Cuisine en 1.3.0. Accepter le nouvel accès à l’API Home Assistant et redémarrer l’application. Pour le panier, le serveur lit les tâches en attente de la liste dédiée via le Supervisor. Le jeton reste sur le Raspberry Pi.
 2. Dans Paramètres → Appareils et services → Ajouter une intégration, choisir **Local to-do** (liste de tâches locale). Nommer la liste **Cave Cuisine** et vérifier son identifiant **todo.cave_cuisine**. Exposer cette liste à Assist dans Paramètres → Assistants vocaux → Exposer. Aucune exposition des bouteilles ni configuration MQTT nécessaire pour le panier. Les personnes ayant accès à cette liste voient les fiches envoyées.
 3. Dans l’application, ouvrir **Panier → Copier la consigne ChatGPT**. Dans une conversation avec le connecteur Home Assistant actif, joindre la photo de l’étiquette, coller la consigne et préciser la quantité. Exemple « Ajoute trois bouteilles au panier ». Les retraits se font depuis la fiche en cave.
-4. Rouvrir l’application ou toucher **Panier → Actualiser**. Vérifier les fiches, corriger les champs manquants ou écarter une proposition. La photo originale reste dans ChatGPT. Pour la joindre à une nouvelle référence, utiliser le champ photo du formulaire. **Valider le panier** puis confirmer pour ajouter les bouteilles. Écarter les retraits restés dans un ancien panier avant validation.
+4. Ouvrir le panier après synchronisation. Vérifier les fiches, corriger les champs manquants ou écarter une proposition. La photo originale reste dans ChatGPT. Pour la joindre à une nouvelle référence, utiliser le champ photo du formulaire. **Valider le panier** puis confirmer pour ajouter les bouteilles. Écarter les retraits restés dans un ancien panier avant validation.
 5. Le nom, l’appellation, le millésime, la région et le type identifient le vin (casse et espaces normalisés). En cas de correspondance, la quantité augmente et une photo manquante peut être complétée. Vérifier les variantes orthographiques avant validation. Les vins sans millésime ne sont pas pris en charge.
 
 Chaque tâche importée est mémorisée par son identifiant dans SQLite, même après validation ou abandon. Cocher ou archiver les tâches dans Home Assistant après apparition dans le panier. Une correction se fait dans le panier. Deux tâches distinctes comptent pour deux mouvements. La sauvegarde JSON de la collection exclut le panier et son historique. Utiliser une sauvegarde de l’application Home Assistant pour les conserver.

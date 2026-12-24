@@ -55,10 +55,21 @@ class TestCave(unittest.TestCase):
             return stock[0][2],sum(w['quantity'] for w in stock[0][3]['vins'] if w['region']=='bourgogne'),stock[7][2]
         self.assertEqual(counts(),(86,13,3))
         d['wines'][6]['quantity']-=1
+        self.request(d,400)
+        self.assertEqual(counts(),(86,13,3))
+        d['stockConfirmed']=True
+        d['movements']=[{'fake':True}]
         self.request(d)
         app.init()
         self.assertEqual(counts(),(85,12,2))
         self.request(d,409)
+        log=self.request()['movements']
+        self.assertEqual([(m['before'],m['after']) for m in log],[(3,2)])
+        deleted=self.request()
+        deleted['stockConfirmed']=True
+        del deleted['wines'][6]
+        self.request(deleted)
+        self.assertEqual([m['after'] for m in self.request()['movements']],[0,2])
         d['wines'][6]['quantity']=-1
         self.request(d,400)
         self.request(d,403,headers={})
@@ -108,6 +119,7 @@ class TestCave(unittest.TestCase):
         merged = post('confirm',10)
         self.assertEqual(len(merged['wines']),41)
         self.assertEqual(merged['wines'][-1]['quantity'],6)
+        self.assertEqual([(m['before'],m['after']) for m in merged['movements']],[(2,6),(0,2)])
         post('paste',11,400,wine=dict(wine,quantity=-1))
         post('paste',11,wine={'name':'Inconnu'})
         post('confirm',12,400)

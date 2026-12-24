@@ -65,3 +65,19 @@ cave-cuisine-card>.btn:hover{background:#efdaaa}
   .wine-filters .wine-filter select{width:100%}
 }
 @media(max-width:540px){.wine-filter{flex-basis:100%}}
+.stock-card{display:flex;flex-direction:column}
+.stock-card .wine-card{flex:1;border:0;border-radius:0;box-shadow:none}
+.stock-card .wine-card:hover{transform:none;background:#fafbf8}
+.stock-actions{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 10px;background:#f6f8f4;border-top:1px solid var(--line);font-size:13px;font-weight:600;color:var(--green)}
+.stock-actions button,.qty button{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;font-size:21px;color:var(--green);background:white;border:1px solid #d5dcd3}
+.stock-actions button:last-child{background:var(--green);color:white}
+.stock-actions button:disabled{opacity:.38;cursor:default}
+.stock-actions button:enabled:hover,.qty button:hover{box-shadow:0 0 0 2px #dfc898}
+.movement-log{margin-top:18px}
+.movement-log ul{padding:0;list-style:none;max-height:55vh;overflow:auto}
+.movement-log li{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.movement-log li div:last-child{text-align:right;white-space:nowrap}
+.movement-log small{display:block;margin-top:4px}
+.movement-log .in{color:var(--green)}
+.movement-log .out{color:var(--wine)}
+@media(max-width:390px){.mobile-links button{font-size:11px}}

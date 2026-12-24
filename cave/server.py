@@ -51,12 +51,30 @@ def write(doc, internal=False):
                     raise ValueError()
             elif not all(isinstance(r[k],str) for k in ('ingredients','steps')):
                 raise ValueError()
-    state = doc if internal else read()
-    if state['rev']!=doc['rev']:
-        return False
-    body=json.dumps(dict(wines=doc['wines'],recipes=doc['recipes'],
-                         basket=state.get('basket',[]),seen=state.get('seen',[])),ensure_ascii=False)
     with sqlite3.connect(DB) as c:
+        rev,old_body=c.execute("SELECT rev,body FROM cave WHERE id=1").fetchone()
+        if rev!=doc['rev']:
+            return False
+        previous=json.loads(old_body)
+        state=doc if internal else previous
+        before={w['id']:w for w in previous['wines']}
+        after={w['id']:w for w in doc['wines']}
+        changes=[]
+        now=int(time.time())
+        for ident in dict.fromkeys([*before,*after]):
+            old=before.get(ident,{}).get('quantity',0)
+            new=after.get(ident,{}).get('quantity',0)
+            if old==new:
+                continue
+            if not internal and doc.get('stockConfirmed') is not True:
+                raise ValueError('Confirmation du stock requise')
+            wine=(after if new>old else before)[ident]
+            changes.append(dict(at=now,id=ident,name=wine['name'],year=wine['year'],
+                                appellation=wine['appellation'],before=old,after=new))
+        # Never accept a history sent by the client. The revision guards both writes.
+        doc['movements']=changes+previous.get('movements',[])
+        body=json.dumps(dict(wines=doc['wines'],recipes=doc['recipes'],movements=doc['movements'],
+                             basket=state.get('basket',[]),seen=state.get('seen',[])),ensure_ascii=False)
         if not c.execute("UPDATE cave SET rev=rev+1,body=? WHERE id=1 AND rev=?",(body,doc['rev'])).rowcount:
             return False
     changed.set()
@@ -307,8 +325,12 @@ def sync_additions(items):
         print('Panier · nouvelles fiches',added,flush=True)
     return result['skipped']
 
+refresh_requested = threading.Event()
+
 def recipe_worker():
     while True:
+        refresh_requested.clear()
+        started=time.monotonic()
         try:
             items = pending_items()
             sync_additions(items)
@@ -320,7 +342,9 @@ def recipe_worker():
                 print('Recettes ajoutées',added)
         except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:
             print("Import Cave Cuisine indisponible",type(exc).__name__,flush=True)
-        time.sleep(60)
+        # Share the active-page refresh across clients. Keep the background minute poll.
+        refresh_requested.wait(60)
+        time.sleep(max(0,4.8-(time.monotonic()-started)))
 
 def basket_action(req,items=None):
     doc = read()
@@ -375,6 +399,7 @@ def basket_action(req,items=None):
     result = dict(rev=doc['rev']+1,basket=doc['basket'],skipped=skipped)
     if action=='confirm':
         result['wines'] = doc['wines']
+        result['movements'] = doc['movements']
         result['pairings'] = recommendations(doc)
     return 200, result
 
@@ -467,6 +492,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.client_address[0]!=self.trusted: return self.reply(403,{})
         name=self.path.split('?')[0].removeprefix('/') or 'index.html'
         if name=='revision':
+            refresh_requested.set()
             with sqlite3.connect(DB) as c:
                 return self.reply(200,{'rev':c.execute('SELECT rev FROM cave WHERE id=1').fetchone()[0]})
         if name=='api':
@@ -509,7 +535,7 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError as exc:
                     return self.reply(400,{'error':str(exc)})
             if not write(doc): return self.reply(409,{})
-            self.reply(200,{'rev':doc['rev']+1,'pairings':recommendations(doc)})
+            self.reply(200,{'rev':doc['rev']+1,'movements':doc['movements'],'pairings':recommendations(doc)})
         except (ValueError,TypeError,KeyError,AttributeError):
             self.reply(400,{})
         except sqlite3.Error:

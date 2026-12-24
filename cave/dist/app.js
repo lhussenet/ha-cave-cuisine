@@ -1,4 +1,4 @@
-let wines=[],recipes=[],rev=0,busy=false;
+let movements=[],wines=[],recipes=[],rev=0,busy=false;
 
 
 
@@ -20,12 +20,13 @@ async function basketRequest(action,fields={}){
     if(!response.ok)throw Error(data.error||'')
     basket=data.basket;rev=data.rev
     if(data.wines)wines=data.wines
+    if(data.movements)movements=data.movements
     if(data.pairings)pairings=data.pairings
     if(action==='sync')syncStatus=data.skipped?'Fiches ignorées ou invalides dans la liste Home Assistant · '+data.skipped:'Liste Cave Cuisine synchronisée.'
     return true
   }catch(err){
     if(action==='sync')syncStatus='Synchronisation impossible. Vérifie la liste Home Assistant todo.cave_cuisine. Le panier local reste disponible.'
-    else alert(err.message||'Opération impossible. Vérifie les champs et la quantité puis actualise le panier.')
+    else alert(err.message||'Opération impossible. Vérifie les champs et la quantité.')
     return false
   }finally{busy=false;document.body.inert=false}
 }
@@ -53,23 +54,23 @@ function basketPage(){
     return '<article class="draft" data-entry="'+e(w.id)+'">'+(w.photo?'<img class="draft-photo" alt="Bouteille" src="'+e(w.photo)+'">':w.photoUrl?'<p>Photo proposée · ouvrir la fiche et choisir « Charger l’image ».</p>':'')+'<strong>'+ (w.operation==='remove'?'Ancien retrait à écarter · ':'Ajouter ')+w.quantity+' × '+e(w.name)+'</strong><p>'+e([w.appellation,w.year,w.type,regionName(w.region)].filter(Boolean).join(' · '))+'</p><p>'+e([w.grapes,w.aromas,w.tags.map(t=>TAGS[t]).join(', '),w.notes].filter(Boolean).join(' · '))+'</p><b>'+e(complete?stock:'Fiche à compléter')+'</b><div class="top-actions">'+btn('Vérifier et modifier','basket-edit')+btn('Écarter','basket-discard')+'</div></article>'
   }).join('')
   const total=op=>basket.reduce((n,w)=>n+(w.operation===op?w.quantity:0),0)
-  return '<div class="topbar"><h1>Panier</h1><div class="top-actions">'+btn('Accueil','basket-home','home')+btn('Actualiser','basket-sync')+btn('Coller une fiche','basket-paste')+btn('Copier la consigne ChatGPT','basket-prompt')+'</div></div><p role="status">'+e(syncStatus)+'</p>'+
-    (cards?'<p>Vérifie les fiches avant de modifier le stock. Le panier ajoute uniquement des bouteilles.</p>'+cards+'<div class="top-actions"><strong>Entrées +'+total('add')+'</strong>'+btn('Valider le panier','basket-confirm','check','primary')+'</div>':'<div class="notice">Panier vide. Envoie une photo de l’étiquette à ChatGPT avec la consigne copiée ici, puis actualise.</div>')
+  return '<div class="topbar"><h1>Panier</h1><div class="top-actions">'+btn('Accueil','basket-home','home')+btn('Coller une fiche','basket-paste')+btn('Copier la consigne ChatGPT','basket-prompt')+'</div></div><p role="status">'+e(syncStatus)+'</p>'+
+    (cards?'<p>Vérifie les fiches avant de modifier le stock. Le panier ajoute uniquement des bouteilles.</p>'+cards+'<div class="top-actions"><strong>Entrées +'+total('add')+'</strong>'+btn('Valider le panier','basket-confirm','check','primary')+'</div>':'<div class="notice">Panier vide. Envoie une photo de l’étiquette à ChatGPT avec la consigne copiée ici. La synchronisation est automatique.</div>')
 }
 let polling=false
-async function watchBasket(){
+async function watchInventory(){
   if(polling||busy||document.hidden||$('#overlay').firstChild)return
   polling=true
   const initial=rev
   try{
     const res=await fetch('revision',{cache:'no-store'})
-    if(!res.ok||(await res.json()).rev===initial)return
+    if(!res.ok||(await res.json()).rev===initial||document.hidden||document.activeElement?.matches('input,textarea,select'))return
     const response=await fetch('api',{cache:'no-store'})
     if(!response.ok)return
     const data=await response.json()
-    if(busy||rev!==initial||$('#overlay').firstChild||document.activeElement?.matches('input,textarea,select'))return
+    if(document.hidden||busy||rev!==initial||$('#overlay').firstChild||document.activeElement?.matches('input,textarea,select'))return
     const incoming=(data.basket||[]).some(row=>!basket.some(old=>old.id===row.id))
-    wines=data.wines;recipes=data.recipes;rev=data.rev;basket=data.basket||[];pairings=data.pairings||{}
+    movements=data.movements||[];wines=data.wines;recipes=data.recipes;rev=data.rev;basket=data.basket||[];pairings=data.pairings||{}
     render()
     if(incoming)toast('Nouvelle fiche dans le panier.')
   }catch{ /* Une reconnexion déclenchera une nouvelle lecture. */ }
@@ -84,20 +85,20 @@ async function load(){
   const response=await fetch('api',{cache:'no-store'})
   if(!response.ok)throw Error()
   const data=await response.json()
-  wines=data.wines;recipes=data.recipes;rev=data.rev;basket=data.basket||[];pairings=data.pairings||{}
+  movements=data.movements||[];wines=data.wines;recipes=data.recipes;rev=data.rev;basket=data.basket||[];pairings=data.pairings||{}
   $('#app').textContent='Ouverture de la cave…'
   await basketRequest('sync')
-  if(typeof window.setInterval==='function'){window.setInterval(watchBasket,10000);document.addEventListener('visibilitychange',watchBasket)}
+  if(typeof window.setInterval==='function'){window.setInterval(watchInventory,5000);document.addEventListener('visibilitychange',watchInventory)}
   if(basket.length)view='basket'
   render()
 }
-async function save(){
+async function save(stockConfirmed=false){
   if(busy)return false
   busy=true;document.body.inert=true
   try{
-    const response=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-Cave':'1'},body:JSON.stringify({rev,wines,recipes})})
+    const response=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json','X-Cave':'1'},body:JSON.stringify({rev,wines,recipes,stockConfirmed})})
     if(!response.ok)throw Error(response.status)
-    const saved=await response.json();rev=saved.rev;pairings=saved.pairings||{}
+    const saved=await response.json();rev=saved.rev;movements=saved.movements||[];pairings=saved.pairings||{}
     return true
   }catch(err){
     alert(err.message==='409'?'Un autre appareil a modifié la cave. Recharge les données et recommence.':'Échec de sauvegarde. Vérifie la connexion et la taille des photos.')
@@ -110,7 +111,7 @@ glass:'<path d="M8 3h8l2 7a6 6 0 0 1-12 0l2-7zm4 13v5m-4 0h8M7 10h10"/>',home:'<
 const btn=(label,action,ico='',cls='')=>'<button class="btn '+cls+'" data-action="'+action+'">'+(ico?icon(ico):'')+e(label)+'</button>';
 function navButton(v,label,ico,mobile=false){return '<button class="'+(mobile?'':'nav-btn ') +((view===v||(v==='wines'&&view==='wine')||(v==='recipes'&&view==='recipe'))?'active':'')+'" data-nav="'+v+'">'+icon(ico)+'<span>'+label+'</span></button>'}
 function brand(){return '<button class="brand" data-nav="home"><span class="brand-mark">'+icon('glass')+'</span><span><h2>Cave &amp; Cuisine</h2><small>Le plaisir des accords</small></span></button>'}
-function shell(content){return '<div class="mobile-nav">'+brand()+'<div class="mobile-links">'+navButton('home','Accueil','home',true)+navButton('wines','Cave','bottle',true)+navButton('recipes','Recettes','book',true)+navButton('settings','Données','settings',true)+'</div></div><div class="shell"><aside>'+brand()+'<div class="nav-label">Ma collection</div>'+navButton('home','Vue d’ensemble','home')+navButton('wines','Ma cave','bottle')+navButton('recipes','Mes recettes','book')+'<div class="nav-bottom">'+navButton('settings','Données & sauvegarde','settings')+'<p class="demo">Home Assistant · SQLite</p></div></aside><main class="main">'+content+'</main></div>'}
+function shell(content){return '<div class="mobile-nav">'+brand()+'<div class="mobile-links">'+navButton('home','Accueil','home',true)+navButton('wines','Cave','bottle',true)+navButton('recipes','Recettes','book',true)+navButton('settings','Paramètres','settings',true)+'</div></div><div class="shell"><aside>'+brand()+'<div class="nav-label">Ma collection</div>'+navButton('home','Vue d’ensemble','home')+navButton('wines','Ma cave','bottle')+navButton('recipes','Mes recettes','book')+'<div class="nav-bottom">'+navButton('settings','Paramètres','settings')+'<p class="demo">Version 1.8.0</p></div></aside><main class="main">'+content+'</main></div>'}
 function go(v,x=''){view=v;activeId=x;if(v==='wines'&&x!=='return'){search='';type='all';region=x||'all'}if(v==='recipes')recipeSearch='';render();window.scrollTo({top:0,behavior:'instant'})}
 function stats(){let inventory=wines.filter(w=>w.quantity>0);return '<div class="stats">'+[
 ['bottle',wines.reduce((s,w)=>s+Number(w.quantity||0),0),'Bouteilles en cave'],['glass',inventory.length,'Références disponibles'],['map',new Set(inventory.map(w=>w.region)).size,'Régions viticoles'],['book',recipes.length,'Recettes maison']].map(([i,n,l])=>'<div class="stat"><span class="stat-icon">'+icon(i)+'</span><div><strong>'+n+'</strong><div class="stat-label">'+l+'</div></div></div>').join('')+'</div>'}
@@ -127,17 +128,23 @@ function duration(n){n=Number(n)||0;return n>=60?Math.floor(n/60)+' h'+(n%60?' '
 
 
 function filteredWines(){let s=search.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');return wines.filter(w=>(region==='all'||w.region===region)&&(type==='all'||w.type===type)&&[w.name,w.appellation,w.year,w.grapes,regionName(w.region)].join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').includes(s))}
-function wineItems(){let list=filteredWines();return '<div class="count-text">'+list.length+' référence'+(list.length!==1?'s':'')+(region!=='all'?' · '+e(regionName(region)):'')+'</div><div class="wine-grid" style="margin-top:12px">'+(list.length?list.map(wineCard).join(''):'<div class="empty-state">Aucun vin ne correspond aux filtres.</div>')+'</div>'}
+function stockCard(w){
+  const control=(action,sign,label,disabled)=>'<button data-action="qty-'+action+'" data-stock="'+e(w.id)+'" aria-label="'+label+' une bouteille de '+e(w.name)+' '+e(w.year)+'"'+(disabled?' disabled':'')+'>'+sign+'</button>'
+  return '<article class="card stock-card">'+wineCard(w)+'<div class="stock-actions">'+
+    control('minus','−','Retirer',w.quantity<=0)+'<span>1 bouteille</span>'+
+    control('plus','+','Ajouter',w.quantity>=9999)+'</div></article>'
+}
+function wineItems(){let list=filteredWines();return '<div class="count-text">'+list.length+' référence'+(list.length!==1?'s':'')+(region!=='all'?' · '+e(regionName(region)):'')+'</div><div class="wine-grid" style="margin-top:12px">'+(list.length?list.map(stockCard).join(''):'<div class="empty-state">Aucun vin ne correspond aux filtres.</div>')+'</div>'}
 function wineFilter(id,label,symbol,value,options){
   return '<div class="wine-filter'+(value==='all'?'':' is-active')+'">'+icon(symbol)+
     '<select id="'+id+'-filter" aria-label="'+label+'">'+options+'</select></div>'
 }
 function filters(){return '<div class="filters wine-filters"><div class="search-wrap">'+icon('search')+'<input id="wine-search" placeholder="Rechercher un vin, une appellation…" aria-label="Rechercher un vin" value="'+e(search)+'"></div>'+wineFilter('region','Région','map',region,'<option value="all">Toutes les régions</option>'+REGIONS.map(r=>'<option value="'+r[0]+'" '+(region===r[0]?'selected':'')+'>'+e(r[1])+'</option>').join(''))+wineFilter('type','Type de vin','glass',type,'<option value="all">Tous les types</option>'+Object.keys(colors).map(t=>'<option '+(type===t?'selected':'')+'>'+t+'</option>').join(''))+((region!=='all'||type!=='all'||search)?btn('Effacer','clear-filters','','small'):'')+'</div>'}
-function wineList(){return '<section id="wine-section"><div class="section-bar"><h2>'+ (region==='all'?'Ma sélection de vins':e(regionName(region)))+'</h2>'+btn('Ajouter un vin','new-wine','plus','small')+'</div>'+filters()+'<div id="wine-items">'+wineItems()+'</div></section>'}
+function wineList(){return '<section id="wine-section"><div class="section-bar"><h2>'+ (region==='all'?'Ma sélection de vins':e(regionName(region)))+'</h2></div>'+filters()+'<div id="wine-items">'+wineItems()+'</div></section>'}
 function home(){
   return '<cave-cuisine-card>'+btn('Panier ('+basket.length+')','basket-sync')+'</cave-cuisine-card>'
 }
-function winePage(){return '<div class="topbar"><div><div class="eyebrow">Collection de vins</div><h1>Ma cave</h1><p class="lede">Retrouvez et gérez toutes vos bouteilles.</p></div><div class="top-actions">'+btn('Actualiser','refresh-wines')+btn('Scanner une étiquette','scan','camera','primary')+btn('Ajouter','new-wine','plus')+'</div></div>'+stats()+wineList()}
+function winePage(){return '<div class="topbar"><div><div class="eyebrow">Collection de vins</div><h1>Ma cave</h1><p class="lede">Retrouvez et gérez toutes vos bouteilles.</p></div><div class="top-actions">'+btn('Ajouter','new-wine','plus','primary')+'</div></div>'+stats()+wineList()}
 function wineDetail(w){if(!w)return '<div class="empty-state">Ce vin n’existe plus.</div>';const rr=recipes.filter(r=>compatible(w,r));let drink=w.drinkFrom&&w.drinkTo?e(w.drinkFrom)+' – '+e(w.drinkTo):'Non renseignée';return '<button class="back" data-action="back-wines">'+icon('back')+'Retour à la cave</button><div class="card detail-hero"><div class="detail-visual">'+bottle(w)+'</div><div class="detail-info"><div class="wine-type" style="color:'+colors[w.type]+'">'+e(w.type)+' · '+e(regionName(w.region))+'</div><h1>'+e(w.name)+'</h1><p class="lede">'+e(w.appellation)+' · Millésime '+e(w.year)+'</p><div class="detail-meta"><div><label>Cépages</label><strong>'+e(w.grapes||'Non renseignés')+'</strong></div><div><label>Fenêtre de dégustation estimée</label><strong>'+drink+'</strong></div><div><label>Température de service indicative</label><strong>'+({Rouge:'14–18 °C',Blanc:'9–12 °C',Rosé:'8–12 °C',Effervescent:'7–10 °C'}[w.type]||'À préciser')+'</strong></div><div><label>Stock de bouteilles</label><div class="qty"><button data-action="qty-minus" aria-label="Retirer une bouteille">−</button><strong>'+w.quantity+'</strong><button data-action="qty-plus" aria-label="Ajouter une bouteille">+</button></div></div></div><div class="top-actions" style="justify-content:flex-start">'+btn('Modifier la fiche','edit-wine','edit')+btn('Supprimer','delete-wine','','small danger')+'</div></div></div><div class="detail-columns"><div class="card pad"><h2>Profil gustatif</h2><p>'+e(w.aromas||'À compléter')+'</p>'+(w.notes?'<h3 style="margin:18px 0 7px">Mes notes</h3><p class="note">'+e(w.notes)+'</p>':'')+'</div><div class="card pad"><h2>Accords mets &amp; vins</h2><div class="tags">'+w.tags.map(t=>'<span class="tag">'+e(TAGS[t]||t)+'</span>').join('')+'</div><p class="lede">Suggestions fondées sur le profil et les familles de mets.</p></div></div><div class="section-bar subhead"><h2>Mes recettes idéales</h2><span class="count-text">'+rr.length+' recette(s) compatible(s)</span></div><p class="match-rule">Suggestions selon les accords sélectionnés sur cette fiche, à ajuster selon votre goût.</p><div class="recipe-grid compact">'+(rr.length?rr.map(recipeCard).join(''):'<div class="empty-state">Aucune recette compatible. Ajoutez une recette ou modifiez les accords.</div>')+'</div>'}
 let pairings={}
 function bestWines(r){
@@ -145,40 +152,20 @@ function bestWines(r){
   const cards=picks.map((p,i)=>'<div><p class="pairing"><b>'+(i+1)+'</b> '+e(p.raison)+'</p>'+wineCard(wines.find(w=>w.id===p.id))+'</div>').join('')
   return '<div class="section-bar subhead"><h2>Les meilleurs accords de ma cave</h2></div><p class="match-rule">Sélection indicative selon les familles de mets, les ingrédients, le style du vin et sa période de dégustation.</p><div class="wine-grid">'+(cards||'<p>Aucun accord en stock. Vérifie les familles de mets sur les fiches.</p>')+'</div>'
 }
-async function refreshWines(){
-  if(busy)return
-  busy=true;document.body.inert=true
-  try{
-    const status=await localPost('wine-sync',{})
-    const res=await fetch('api',{cache:'no-store'})
-    if(!res.ok)throw Error()
-    const data=await res.json()
-    wines=data.wines;recipes=data.recipes;rev=data.rev;basket=data.basket||[];pairings=data.pairings||{}
-    render()
-    toast(status.skipped?'Fiches actualisées · '+status.updated+' mises à jour, '+status.skipped+' invalides':basket.length?'Panier · '+basket.length+' fiche(s) à valider':'Cave actualisée · '+status.updated+' fiches mises à jour')
-  }catch{toast('Vérifie la liste Cave Cuisine dans Home Assistant.')}
-  finally{busy=false;document.body.inert=false}
-}
-async function refreshRecipes(){
-  if(busy)return
-  busy=true
-  document.body.inert=true
-  try{
-    await localPost('wine-sync',{})
-    const status=await localPost('recipes-sync',{})
-    const res=await fetch('api',{cache:'no-store'})
-    if(!res.ok)throw Error()
-    const data=await res.json()
-    wines=data.wines;recipes=data.recipes;rev=data.rev;basket=data.basket||[];pairings=data.pairings||{}
-    recipeSearch=''
-    go('recipes')
-    toast(status.skipped?'Fiches invalides ou en double · '+status.skipped:'Carnet actualisé · '+recipes.length+' recettes')
-  }catch{toast('Vérifie la liste Cave Cuisine dans Home Assistant.')}
-  finally{busy=false;document.body.inert=false}
-}
-function recipeList(){const s=recipeSearch.toLowerCase();const found=recipes.filter(r=>[r.name,r.ingredients,r.tags.join(' ')].join(' ').toLowerCase().includes(s));return '<div class="topbar"><div><div class="eyebrow">Carnet personnel</div><h1>Mes recettes</h1><p class="lede">Vos plats favoris et les vins de votre cave pour les accompagner.</p></div><div class="top-actions">'+btn('Actualiser','refresh-recipes')+btn('Nouvelle recette','new-recipe','plus','primary')+'</div></div><div class="filters"><div class="search-wrap">'+icon('search')+'<input id="recipe-search" placeholder="Rechercher une recette ou un ingrédient…" value="'+e(recipeSearch)+'"></div></div><div id="recipe-items"><p class="count-text" style="margin-bottom:13px">'+found.length+' recette(s)</p><div class="recipe-grid">'+(found.length?found.map(recipeCard).join(''):'<div class="empty-state">Aucune recette trouvée.</div>')+'</div></div>'}
+function recipeList(){const s=recipeSearch.toLowerCase();const found=recipes.filter(r=>[r.name,r.ingredients,r.tags.join(' ')].join(' ').toLowerCase().includes(s));return '<div class="topbar"><div><div class="eyebrow">Carnet personnel</div><h1>Mes recettes</h1><p class="lede">Vos plats favoris et les vins de votre cave pour les accompagner.</p></div><div class="top-actions">'+btn('Nouvelle recette','new-recipe','plus','primary')+'</div></div><div class="filters"><div class="search-wrap">'+icon('search')+'<input id="recipe-search" placeholder="Rechercher une recette ou un ingrédient…" value="'+e(recipeSearch)+'"></div></div><div id="recipe-items"><p class="count-text" style="margin-bottom:13px">'+found.length+' recette(s)</p><div class="recipe-grid">'+(found.length?found.map(recipeCard).join(''):'<div class="empty-state">Aucune recette trouvée.</div>')+'</div></div>'}
 function recipeDetail(r){if(!r)return '<div class="empty-state">Recette introuvable.</div>';const vw=wines.filter(w=>matches(w,r)&&!(pairings[r.id]||[]).some(p=>p.id===w.id));return '<button class="back" data-nav="recipes">'+icon('back')+'Retour aux recettes</button><div class="card recipe-hero">'+photoHtml(r)+'<div class="detail-info"><div class="eyebrow">Carnet de recettes</div><h1>'+e(r.name)+'</h1><div class="recipe-meta"><span class="inline-icon">'+icon('clock')+' Préparation '+duration(r.prep)+'</span><span class="inline-icon">'+icon('clock')+' Cuisson '+duration(r.cook)+'</span><span class="inline-icon">'+icon('users')+' '+r.servings+' pers.</span></div><div class="tags">'+r.tags.map(t=>'<span class="tag">'+e(TAGS[t]||t)+'</span>').join('')+'</div><div class="top-actions" style="justify-content:flex-start;margin-top:22px">'+btn('Modifier la recette','edit-recipe','edit','primary')+btn('Supprimer','delete-recipe','','small danger')+'</div></div></div><div class="detail-columns"><div class="card pad"><h2>Ingrédients</h2><ul class="ingredients">'+r.ingredients.split('\n').filter(Boolean).map(x=>'<li><input type="checkbox" aria-label="'+e(x)+'"><span>'+e(x)+'</span></li>').join('')+'</ul></div><div class="card pad"><h2>Préparation</h2><ol class="steps">'+r.steps.split('\n').filter(Boolean).map(x=>'<li>'+e(x)+'</li>').join('')+'</ol></div></div>'+bestWines(r)+'<div class="section-bar subhead"><h2>Autres accords</h2><span class="count-text">'+vw.length+' référence(s) compatible(s)</span></div><p class="match-rule">Vins disponibles adaptés à la famille principale du plat.</p><div class="wine-grid">'+(vw.length?vw.map(wineCard).join(''):'<div class="empty-state">Aucun autre vin disponible.</div>')+'</div>'}
-function settings(){return '<div class="topbar"><div><div class="eyebrow">Ma collection</div><h1>Données et sauvegarde</h1><p class="lede">Conservez une copie de votre cave et de vos recettes.</p><a class="btn" href="cave-card.js" download="cave-card.js">Télécharger la carte Home Assistant</a></div></div><section class="card pad"><h2>Diagnostic de la cave</h2><p>Comparer le stock local, le capteur Home Assistant et les outils du serveur MCP. Aucun script ne sera exécuté.</p>'+btn('Tester la communication','diagnostic')+btn('Copier l’inventaire','copy-stock')+btn('Copier la consigne de mise à jour','copy-edit-prompt')+'<p id="report" role="status"></p></section><section class="card pad"><h2>Mes données</h2><p>Les données sont partagées sur le serveur Home Assistant. Rechargez la page pour voir les modifications d’un autre appareil.</p><div class="support-actions">'+btn('Exporter en JSON','export','download','primary')+btn('Importer une sauvegarde','import','book')+'</div><input id="import-file" type="file" accept=".json,application/json" hidden><div class="notice">Exportez vos données avant tout remplacement de la collection.</div></section><section class="card pad" style="margin-top:18px"><h2>Reconnaissance des bouteilles</h2><p>Le scanner permet de photographier l’étiquette puis de compléter la fiche. Une analyse dans ChatGPT peut être importée manuellement depuis une réponse JSON. Ce site de démonstration ne se connecte pas à votre abonnement Plus.</p><div class="support-actions">'+btn('Essayer le scanner','scan','camera')+'</div></section><section class="card pad" style="margin-top:18px"><h2>Collection fictive</h2><p>Les noms de domaines, les profils et les périodes de dégustation sont des données de démonstration, à ne pas considérer comme des informations vérifiées.</p><div class="support-actions">'+btn('Restaurer la démonstration','reset','','danger')+btn('Vider la collection','empty','','danger')+'</div></section>'}
+function confirmStock(w,before,after){
+  return confirm(w.name+' · '+w.year+'\nStock en bouteilles : '+before+' → '+after+'\nValider cette modification de la cave ?')
+}
+function movementLog(){
+  const rows=movements.map(m=>{
+    const delta=m.after-m.before
+    const date=new Date(m.at*1000).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})
+    return '<li><div><strong>'+e(m.name)+' · '+e(m.year)+'</strong><small>'+e(m.appellation)+' · '+date+'</small></div><div><b class="'+(delta>0?'in':'out')+'">'+(delta>0?'Ajout +':'Retrait ')+delta+'</b><small>'+m.before+' → '+m.after+' btl</small></div></li>'
+  }).join('')
+  return '<section class="card pad movement-log"><h2>Historique</h2>'+(rows?'<ul>'+rows+'</ul>':'<p>Aucun mouvement de bouteilles enregistré.</p>')+'</section>'
+}
+function settings(){return '<div class="topbar"><div><div class="eyebrow">Ma collection</div><h1>Paramètres</h1><p class="lede">Conservez une copie de votre cave et de vos recettes.</p><a class="btn" href="cave-card.js" download="cave-card.js">Télécharger la carte Home Assistant</a></div></div><section class="card pad"><h2>Inventaire</h2><div class="support-actions">'+btn('Copier l’inventaire','copy-stock')+btn('Copier la consigne de mise à jour','copy-edit-prompt')+'</div></section><section class="card pad" style="margin-top:18px"><h2>Mes données</h2><p>Les données sont partagées sur le serveur Home Assistant. La page active se synchronise toutes les 5 secondes.</p><div class="support-actions">'+btn('Exporter en JSON','export','download','primary')+btn('Importer une sauvegarde','import','book')+'</div><input id="import-file" type="file" accept=".json,application/json" hidden><div class="notice">Exportez vos données avant tout remplacement de la collection.</div></section><section class="card pad" style="margin-top:18px"><h2>Reconnaissance des bouteilles</h2><p>Le scanner permet de photographier l’étiquette puis de compléter la fiche. Une analyse dans ChatGPT peut être importée manuellement depuis une réponse JSON. </p><div class="support-actions">'+btn('Essayer le scanner','scan','camera')+'</div></section>'+movementLog()}
 function render(){const content=view==='basket'?basketPage():view==='home'?home():view==='wines'?winePage():view==='wine'?wineDetail(wines.find(w=>w.id===activeId)):view==='recipes'?recipeList():view==='recipe'?recipeDetail(recipes.find(r=>r.id===activeId)):settings();$('#app').innerHTML=shell(basketNotice()+content);const card=$('cave-cuisine-card');if(card){card.inventory=wines;card.addEventListener('select-region',event=>go('wines',event.detail))}}
 function modal(title,body){$('#overlay').innerHTML='<div class="overlay" role="presentation"><section class="modal" role="dialog" aria-modal="true" aria-label="'+e(title)+'"><div class="modal-head"><h2>'+e(title)+'</h2><button class="close" data-action="close" aria-label="Fermer">×</button></div>'+body+'</section></div>';document.body.style.overflow='hidden'}
 function close(){basketEdit=''; $('#overlay').innerHTML='';document.body.style.overflow='';photo='';editId=''}
@@ -200,7 +187,7 @@ if(el.dataset.nav){go(el.dataset.nav);return}
 if(el.dataset.region){go('wines',el.dataset.region);return}
 if(el.dataset.wine){go('wine',el.dataset.wine);return}
 if(el.dataset.recipe){go('recipe',el.dataset.recipe);return}
-const a=el.dataset.action;const w=wines.find(w=>w.id===activeId);const r=recipes.find(r=>r.id===activeId);
+const a=el.dataset.action;const w=wines.find(w=>w.id===(el.dataset.stock||activeId));const r=recipes.find(r=>r.id===activeId);
 switch(a){
 case 'copy-edit-prompt':{
   const instruction='Consulte ma cave et récupère l’identifiant exact du vin. Pour modifier sa fiche sans changer le stock, ajoute à la liste Home Assistant Cave Cuisine un intitulé CAVEEDIT1 suivi d’un espace et d’un objet JSON compact {"id":"identifiant exact","changes":{...}}. Champs permis : tags (tableau parmi '+Object.keys(TAGS).join(', ')+'), grapes, aromas, notes (textes), drinkFrom et drinkTo (années entières indicatives). Pour une photo, envoie uniquement photoUrl dans changes avec une URL HTTPS directe du producteur après vérification de la cuvée et du millésime. En cas de doute, conserve la photo actuelle. Ne transmets que les champs à modifier. Ne jamais utiliser CAVE1 pour une correction. Vérifie les accords après synchronisation.'
@@ -212,13 +199,6 @@ case 'copy-stock':{
   const value=JSON.stringify(stock)
   try{await navigator.clipboard.writeText(value);toast('Inventaire copié, sans photos ni notes.')}
   catch{modal('Copier l’inventaire','<textarea readonly rows="12" style="width:100%">'+e(value)+'</textarea>')}
-  break
-}
-case 'diagnostic':{
-  const area=$('#report')
-  area.textContent='Comparaison en cours…'
-  try{area.textContent=(await localPost('diagnostic',{})).join('\n')}
-  catch{area.textContent='Diagnostic indisponible.'}
   break
 }
 case 'clear-photo':showPhoto('');$('#photo-file').value='';$('#f-photoUrl').value='';break;
@@ -237,7 +217,7 @@ case 'preview-photo':{
 }
 
 case 'basket-home':go('home');break;
-case 'basket-sync':await watchBasket();await basketRequest('sync');go('basket');break;
+case 'basket-sync':await watchInventory();await basketRequest('sync');go('basket');break;
 case 'basket-edit':basketEdit=el.closest('[data-entry]').dataset.entry;wineForm(basket.find(v=>v.id===basketEdit));break;
 case 'basket-discard':if(confirm('Écarter cette fiche du panier ?')&&await basketRequest('discard',{id:el.closest('[data-entry]').dataset.entry}))render();break;
 case 'basket-confirm':if(confirm('Appliquer tous les mouvements du panier à la cave ?')&&await basketRequest('confirm')){go('home');toast('Panier validé. Stock mis à jour.')}break;
@@ -254,8 +234,6 @@ case 'basket-prompt':{
 
 case 'close':close();break;
 case 'new-wine':wineForm();break;
-case 'refresh-wines':await refreshWines();break;
-case 'refresh-recipes':await refreshRecipes();break;
 case 'new-recipe':recipeForm();break;
 case 'edit-wine':wineForm(w);break;
 case 'edit-recipe':recipeForm(r);break;
@@ -264,21 +242,28 @@ case 'scan-manual':wineForm({},true);break;
 case 'scan-demo':$('#scan-json').value=JSON.stringify({name:'Cuvée des Églantiers',appellation:'Sancerre',region:'loire',type:'Blanc',year:2023,grapes:'Sauvignon blanc',aromas:'Agrumes et minéralité (profil fictif)',drinkFrom:2024,drinkTo:2028,tags:['poisson','fruits de mer','fromage']},null,2);toast('Exemple fictif inséré.');break;
 case 'copy-prompt':try{await navigator.clipboard.writeText(SCAN_PROMPT);toast('Consigne copiée.')}catch{window.prompt('Copiez cette consigne :',SCAN_PROMPT)}break;
 case 'scan-import':try{const raw=$('#scan-json').value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');const obj=JSON.parse(raw);if(!obj||typeof obj!=='object'||Array.isArray(obj))throw Error();wineForm({...obj,id:'',region:REGIONS.some(r=>r[0]===obj.region)?obj.region:'',type:Object.keys(colors).includes(obj.type)?obj.type:'',tags:Array.isArray(obj.tags)?obj.tags:[],year:obj.year||'',quantity:1},true);toast('Vérifiez les données avant d’enregistrer.')}catch{toast('JSON invalide. Copiez l’objet fourni par ChatGPT.')}break;
-case 'qty-minus':if(w.quantity>0){w.quantity--;if(!await save())return;render();toast('Stock mis à jour.')}break;
-case 'qty-plus':if(w.quantity>=9999)return;w.quantity++;if(!await save())return;render();toast('Stock mis à jour.');break;
-case 'delete-wine':if(confirm('Supprimer définitivement cette fiche de vin ?')){wines=wines.filter(x=>x.id!==w.id);if(!await save())return;go('wines');toast('Vin supprimé.')}break;
+case 'qty-minus':
+case 'qty-plus':{
+  if(!w||busy)return
+  const next=w.quantity+(a==='qty-plus'?1:-1)
+  if(next<0||next>9999||!confirmStock(w,w.quantity,next))return
+  w.quantity=next
+  if(!await save(true))return
+  render()
+  toast('Stock mis à jour.')
+  break
+}
+case 'delete-wine':if(confirm('Supprimer la fiche '+w.name+' '+w.year+' et retirer son stock de '+w.quantity+' bouteille(s) ?')){wines=wines.filter(x=>x.id!==w.id);if(!await save(true))return;go('wines');toast('Vin supprimé.')}break;
 case 'delete-recipe':if(confirm('Supprimer définitivement cette recette ?')){recipes=recipes.filter(x=>x.id!==r.id);if(!await save())return;go('recipes');toast('Recette supprimée.')}break;
 case 'map-refs':mapMode='refs';render();break;
 case 'map-bottles':mapMode='bottles';render();break;
 case 'clear-filters':search='';type='all';region='all';render();break;
 case 'back-wines':go('wines','return');break;
-case 'export':{const b=new Blob([JSON.stringify({wines,recipes},null,2)],{type:'application/json'});const url=URL.createObjectURL(b);const link=document.createElement('a');link.href=url;link.download='cave-cuisine-sauvegarde.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);break}
+case 'export':{const b=new Blob([JSON.stringify({wines,recipes,movements},null,2)],{type:'application/json'});const url=URL.createObjectURL(b);const link=document.createElement('a');link.href=url;link.download='cave-cuisine-sauvegarde.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);break}
 case 'import':$('#import-file').click();break;
-case 'empty':if(confirm('Supprimer tous les vins et toutes les recettes du serveur ?')&&confirm('As-tu sauvegardé ta collection ? Confirmer la suppression définitive.')){wines=[];recipes=[];if(!await save())return;go('home')}break;
-case 'reset':if(confirm('Remplacer toutes vos données par la collection fictive initiale ?')){wines=structuredClone(SEED_WINES);recipes=structuredClone(SEED_RECIPES);if(!await save())return;go('home');toast('Collection réinitialisée.')}break;
 }});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape')close();if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('g[data-region]')){ev.preventDefault();ev.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
 document.addEventListener('input',ev=>{if(ev.target.id==='wine-search'){search=ev.target.value;$('#wine-items').innerHTML=wineItems()}if(ev.target.id==='recipe-search'){recipeSearch=ev.target.value;const found=recipes.filter(r=>[r.name,r.ingredients,r.tags.join(' ')].join(' ').toLowerCase().includes(recipeSearch.toLowerCase()));$('#recipe-items').innerHTML='<p class="count-text" style="margin-bottom:13px">'+found.length+' recette(s)</p><div class="recipe-grid">'+(found.length?found.map(recipeCard).join(''):'<div class="empty-state">Aucune recette trouvée.</div>')+'</div>'}});
-document.addEventListener('change',async ev=>{const el=ev.target;if(el.id==='region-filter'){region=el.value;render()}if(el.id==='type-filter'){type=el.value;render()}if(el.id==='photo-file'&&el.files[0]){try{const file=el.files[0];const bitmap=await createImageBitmap(file);const scale=Math.min(1,900/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);photo=canvas.toDataURL('image/jpeg',.78);const preview=$('#photo-preview');if(preview){preview.hidden=false;preview.src=photo}bitmap.close?.()}catch{toast('Impossible de lire cette image. Essayez un fichier JPG ou PNG.')}}if(el.id==='import-file'&&el.files[0]){try{const data=JSON.parse(await el.files[0].text());if(!Array.isArray(data.wines)||!Array.isArray(data.recipes)||!data.wines.every(validateWine)||!data.recipes.every(r=>typeof r.name==='string'&&typeof r.ingredients==='string'&&typeof r.steps==='string'))throw Error();if(confirm('Remplacer la collection actuelle par cette sauvegarde ?')){wines=data.wines.map(normalizeWine);recipes=data.recipes.map(normalizeRecipe);if(!await save())return;go('home');toast('Sauvegarde importée.')}}catch{toast('Le fichier de sauvegarde est invalide.')}el.value=''}});
-document.addEventListener('submit',async ev=>{if(!['wine-form','recipe-form'].includes(ev.target.id))return;ev.preventDefault();const f=new FormData(ev.target);const obj=Object.fromEntries(f);obj.tags=f.getAll('tags');if(ev.target.querySelector('[data-action=preview-photo]:disabled')){toast('Attends la fin du téléchargement.');return}obj.photo=photo;if(ev.target.id==='wine-form'){obj.id=editId||id();const w=normalizeWine(obj);if(w.drinkFrom&&w.drinkTo&&w.drinkFrom>w.drinkTo){toast('Vérifiez la période de dégustation.');return}if(basketEdit){w.photoUrl=obj.photoUrl.trim();if(await basketRequest('edit',{id:basketEdit,wine:w})){close();render();toast('Fiche mise à jour dans le panier.')}return}if(editId)wines=wines.map(x=>x.id===editId?w:x);else wines.push(w);if(!await save())return;close();go('wine',w.id);toast('Vin enregistré.')}else{const old=recipes.find(x=>x.id===editId);obj.id=editId||id();obj.imageIndex=old?.imageIndex;const r=normalizeRecipe(obj);if(editId)recipes=recipes.map(x=>x.id===editId?r:x);else recipes.push(r);if(!await save())return;close();go('recipe',r.id);toast('Recette enregistrée.')}});
+document.addEventListener('change',async ev=>{const el=ev.target;if(el.id==='region-filter'){region=el.value;render()}if(el.id==='type-filter'){type=el.value;render()}if(el.id==='photo-file'&&el.files[0]){try{const file=el.files[0];const bitmap=await createImageBitmap(file);const scale=Math.min(1,900/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);photo=canvas.toDataURL('image/jpeg',.78);const preview=$('#photo-preview');if(preview){preview.hidden=false;preview.src=photo}bitmap.close?.()}catch{toast('Impossible de lire cette image. Essayez un fichier JPG ou PNG.')}}if(el.id==='import-file'&&el.files[0]){try{const data=JSON.parse(await el.files[0].text());if(!Array.isArray(data.wines)||!Array.isArray(data.recipes)||!data.wines.every(validateWine)||!data.recipes.every(r=>typeof r.name==='string'&&typeof r.ingredients==='string'&&typeof r.steps==='string'))throw Error();if(confirm('Remplacer la collection actuelle par cette sauvegarde ?')){wines=data.wines.map(normalizeWine);recipes=data.recipes.map(normalizeRecipe);if(!await save(true))return;go('home');toast('Sauvegarde importée.')}}catch{toast('Le fichier de sauvegarde est invalide.')}el.value=''}});
+document.addEventListener('submit',async ev=>{if(!['wine-form','recipe-form'].includes(ev.target.id))return;ev.preventDefault();const f=new FormData(ev.target);const obj=Object.fromEntries(f);obj.tags=f.getAll('tags');if(ev.target.querySelector('[data-action=preview-photo]:disabled')){toast('Attends la fin du téléchargement.');return}obj.photo=photo;if(ev.target.id==='wine-form'){obj.id=editId||id();const w=normalizeWine(obj);if(w.drinkFrom&&w.drinkTo&&w.drinkFrom>w.drinkTo){toast('Vérifiez la période de dégustation.');return}if(basketEdit){w.photoUrl=obj.photoUrl.trim();if(await basketRequest('edit',{id:basketEdit,wine:w})){close();render();toast('Fiche mise à jour dans le panier.')}return}if(!confirmStock(w,wines.find(v=>v.id===w.id)?.quantity||0,w.quantity))return;if(editId)wines=wines.map(x=>x.id===editId?w:x);else wines.push(w);if(!await save(true))return;close();go('wine',w.id);toast('Vin enregistré.')}else{const old=recipes.find(x=>x.id===editId);obj.id=editId||id();obj.imageIndex=old?.imageIndex;const r=normalizeRecipe(obj);if(editId)recipes=recipes.map(x=>x.id===editId?r:x);else recipes.push(r);if(!await save())return;close();go('recipe',r.id);toast('Recette enregistrée.')}});
 load().catch(()=>$('#app').textContent='Connexion à la cave impossible. Rouvre le module dans Home Assistant.')

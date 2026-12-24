@@ -1,3 +1,9 @@
+## 1.8.0
+
+- Ma cave conserve une seule action en tête de page, + Ajouter. Les raccourcis − et + sur chaque vin affichent une confirmation avant modification.
+- Paramètres regroupe les sauvegardes, le scanner et l’historique des mouvements validés à partir de cette version.
+- Vérification automatique toutes les cinq secondes sur page visible, version affichée en bas du menu.
+
 ## 1.7.1
 
 - Ma cave : filtres alignés sur la recherche, pictogrammes carte et verre, sélection vert sauge et présentation adaptée aux écrans tactiles.
