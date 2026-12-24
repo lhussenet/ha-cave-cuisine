@@ -1,3 +1,7 @@
+## 1.6.1
+
+- Photos de vins et de recettes : vérifier le fichier par décodage JPEG, PNG ou WebP même si le serveur annonce un type incorrect. Signaler les réponses HTML.
+
 ## 1.6.0
 
 - Import MCP de recettes complètes avec photo obligatoire. Les commandes RECETTE1 sans photoUrl ne sont plus acceptées.

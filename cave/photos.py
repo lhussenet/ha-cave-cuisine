@@ -53,8 +53,7 @@ def download(url, redirects=3):
                         return download(urljoin(url,location),redirects-1)
                     if res.status!=200:
                         raise PhotoError('HTTP-'+str(res.status))
-                    if res.headers.get_content_type() not in ('image/jpeg','image/webp','image/png','application/octet-stream'):
-                        raise PhotoError('content-type')
+                    # Validate actual bytes with the restricted Pillow decoders below.
                     if int(res.getheader('Content-Length','0'))>LIMIT:
                         raise ValueError()
                     data = bytearray()
@@ -71,6 +70,8 @@ def download(url, redirects=3):
 
 
 def thumbnail(data):
+    if bytes(data[:128]).lstrip().lower().startswith((b'<!doctype html',b'<html')):
+        raise PhotoError('html')
     with Image.open(io.BytesIO(data),formats=['JPEG','PNG','WEBP']) as img:
         if img.width*img.height>12000000 or getattr(img,'is_animated',False):
             raise ValueError()

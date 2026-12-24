@@ -200,6 +200,26 @@ class TestCave(unittest.TestCase):
         self.assertEqual(next(w for w in self.request()['wines'] if w['id']=='v4')['tags'],changed['tags'])
         self.request({'sync':True},403,path='/wine-sync',headers={})
 
+    def test_wrong_mime(self):
+        from cave import photos
+        from unittest.mock import patch
+        import io
+        buf=io.BytesIO()
+        photos.Image.new('RGB',(5,5)).save(buf,'JPEG')
+        with patch.object(photos.socket,'getaddrinfo',return_value=[(None,None,None,None,('1.1.1.1',443))]), \
+             patch.object(photos.socket,'create_connection'), patch.object(photos.ssl,'create_default_context'), \
+             patch.object(photos.http.client,'HTTPSConnection') as conn:
+            res=conn.return_value.getresponse.return_value.__enter__.return_value
+            res.status=200
+            res.headers.get_content_type.return_value='text/plain'
+            res.getheader.return_value='0'
+            res.read1.side_effect=[buf.getvalue(),b'',b'<html>Access denied</html>',b'']
+            url='https://producer.example/photo.jpg'
+            self.assertTrue(photos.preview(url).startswith('data:image/jpeg;base64,'))
+            with self.assertRaises(photos.PhotoError) as err:
+                photos.preview(url)
+            self.assertEqual(err.exception.code,'html')
+
     def test_redirect_private(self):
         from cave import photos
         from unittest.mock import patch
