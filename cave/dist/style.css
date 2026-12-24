@@ -45,3 +45,23 @@ aside .brand small{font-size:9px;letter-spacing:.06em}
 cave-cuisine-card>.btn{background:#fbf8ef;color:#263e34;border-color:#dfc898}
 cave-cuisine-card>.btn:hover{background:#efdaaa}
 @media(max-width:1100px){aside .brand h2{font-size:16px}}
+
+/* Native selection dialog, consistent closed controls across Safari and desktop. */
+.wine-filters{gap:10px}
+.wine-filters .search-wrap{flex:1 1 235px}
+.wine-filter{position:relative;color:var(--green2);flex:0 1 auto;min-width:0;max-width:100%}
+.wine-filter svg,.wine-filter:after{position:absolute;top:50%;pointer-events:none}
+.wine-filter svg{width:18px;height:18px;left:13px;transform:translateY(-50%)}
+.wine-filter:after{content:"";right:16px;width:7px;height:7px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:translateY(-70%) rotate(45deg)}
+.wine-filters .search-wrap input,.wine-filter select{height:46px;border:1px solid #d5dcd3;border-radius:10px;background:#fff;font-size:16px;line-height:1.25}
+.wine-filters .wine-filter select{-webkit-appearance:none;appearance:none;width:auto;min-width:100%;max-width:100%;padding:0 38px 0 40px;color:var(--green);font-weight:500;cursor:pointer;text-overflow:ellipsis}
+.wine-filters .wine-filter.is-active select{background:#e8efe7;border-color:#789282;font-weight:600}
+.wine-filter select:hover,.wine-filters input:hover{border-color:var(--green2)}
+.wine-filters :is(input,select):focus-visible{outline:2px solid #a87e40;outline-offset:2px}
+.wine-filters .btn{min-height:44px;color:var(--green)}
+@media(max-width:1100px){
+  .wine-filters .search-wrap{flex:1 0 100%}
+  .wine-filter{flex:1 1 195px}
+  .wine-filters .wine-filter select{width:100%}
+}
+@media(max-width:540px){.wine-filter{flex-basis:100%}}

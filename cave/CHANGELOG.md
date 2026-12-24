@@ -1,3 +1,7 @@
+## 1.7.1
+
+- Ma cave : filtres alignés sur la recherche, pictogrammes carte et verre, sélection vert sauge et présentation adaptée aux écrans tactiles.
+
 ## 1.7.0
 
 - Carte des vignobles sur fond vert forêt, tracé Natural Earth intégré, repères ivoire et or, contraste du panier et titre du menu corrigés.
