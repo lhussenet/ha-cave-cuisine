@@ -55,6 +55,44 @@ class Recipes(unittest.TestCase):
         self.assertEqual(recipe['photo'],self.fetch.return_value)
         self.assertEqual(len(self.doc['recipes']),9)
 
+    def test_categories(self):
+        for title,expected in [('Velouté aux champignons','entree'),('Salade de fruits','dessert'),
+                               ('Flan pâtissier','dessert'),('Flan de courgettes','plat'),
+                               ('Magret aux fruits rouges','plat'),('Saumon au citron','plat')]:
+            self.assertEqual(cookbook.recipe_course(dict(name=title,tags=[])),expected)
+        def parse(**fields):
+            return cookbook.parse_recipe('RECETTE1 '+json.dumps(dict(self.raw,**fields)))
+        self.assertEqual(parse(course='Entrée')['course'],'entree')
+        self.assertEqual(parse(course='dessert',tags=[])['tags'],['dessert'])
+        self.assertEqual(cookbook.recipe_course(parse(tags=['dessert'])),'dessert')
+        self.assertEqual(cookbook.recipe_course(parse(course='plat',name='Salade')),'plat')
+        with self.assertRaises(ValueError):
+            parse(course='invalide')
+
+    def test_sweet_matches(self):
+        def wine(key,style,tags=None,quantity=1):
+            return dict(id=key,name=key,appellation=style,tags=tags or [],quantity=quantity,
+                        type='Rouge' if key=='rouge' else 'Blanc',year=2020)
+        wines=[wine('sec','Jurançon sec',['epice']),wine('brut','Champagne brut',['epice']),
+               wine('demi','Vouvray demi-sec'),wine('doux','Sauternes',quantity=0),
+               wine('choix','Alsace',['dessert']),wine('rouge','Banyuls')]
+        recipe=dict(id='r',name='Tarte au citron',ingredients='Citron',steps='Cuire',tags=['epice'])
+        doc=dict(recipes=[recipe],wines=wines)
+        info=cookbook.recipe_info(doc)
+        self.assertEqual(info['menu']['r'],dict(course='dessert',wines=['demi','doux','choix','rouge']))
+        sensor=cookbook.recipe_sensor(doc)[3]['recettes'][0]
+        self.assertEqual(sensor['categorie'],'Dessert')
+        self.assertEqual(sensor['tags'],['dessert'])
+        self.assertEqual(recipe['tags'],['epice'])
+        self.assertEqual(info['pairings']['r'],sensor['accords'])
+        self.assertEqual({w['id'] for w in sensor['accords']},{'demi','choix','rouge'})
+        recipe.update(name='Mousse au chocolat',ingredients='Chocolat noir')
+        picks=cookbook.recipe_info(doc)['pairings']['r']
+        self.assertEqual([w['id'] for w in picks],['rouge','choix'])
+        self.assertIn('chocolat',picks[0]['raison'])
+        doc['wines']=wines[:2]
+        self.assertFalse(cookbook.recipe_info(doc)['pairings']['r'])
+
     def test_inventory(self):
         key,cfg,count,attrs=cookbook.recipe_sensor(self.doc)
         self.assertEqual((key,count),('recettes',8))
@@ -65,6 +103,6 @@ class Recipes(unittest.TestCase):
         first=attrs['recettes'][0]['accords'][0]['id']
         for w in self.doc['wines']:
             w['quantity']=0 if w['id']==first else w['quantity']
-        self.assertNotIn(first,[w['id'] for w in cookbook.recommendations(self.doc)['r1']])
+        self.assertNotIn(first,[w['id'] for w in cookbook.recipe_info(self.doc)['pairings']['r1']])
         self.doc['wines']=[]
-        self.assertEqual(cookbook.recommendations(self.doc)['r1'],[])
+        self.assertEqual(cookbook.recipe_info(self.doc)['pairings']['r1'],[])

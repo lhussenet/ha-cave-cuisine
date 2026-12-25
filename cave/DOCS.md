@@ -1,6 +1,6 @@
 # Cave & Cuisine
 
-**Guide de la famille et de l’administrateur · Version 1.10.0**
+**Guide de la famille et de l’administrateur · Version 1.11.0**
 
 Ouvrez **Ma cave** dans la barre latérale de Home Assistant. Tous les membres du foyer retrouvent la même cave et le même carnet de recettes. Quand une personne retire une bouteille, le stock change pour tout le monde.
 
@@ -88,9 +88,13 @@ Pour la dernière bouteille, passez à zéro et validez. Vous gardez ainsi la fi
 
 ## 5. Créer et cuisiner une recette
 
+Dans **Mes recettes**, touchez **Entrées**, **Plats** ou **Desserts**. Choisissez **Toutes** pour afficher à nouveau les trois catégories. Le champ de recherche affine la sélection. Par exemple, choisissez **Desserts** et tapez « vanille » pour trouver les desserts qui la mentionnent. Au retour d’une recette, vous retrouvez votre sélection. Pour revoir tout le carnet, effacez aussi la recherche.
+
+La catégorie apparaît au-dessus du titre de chaque recette. Pour les anciennes fiches, l’application la propose d’après le nom et les familles de mets. En cas de doute, elle choisit **Plat**. Pour corriger une fiche, ouvrez **Modifier la recette → Catégorie**, faites votre choix et touchez **Enregistrer la recette**. Ce choix devient celui de tout le foyer.
+
 1. Ouvrez **Mes recettes → Nouvelle recette**. Donnez un nom au plat et choisissez éventuellement une photo de couverture.
 2. Renseignez le nombre de personnes et les temps de préparation et de cuisson en minutes. Indiquez zéro pour un plat sans cuisson. La vignette affiche la durée totale.
-3. Sélectionnez les familles de mets. Saisissez les ingrédients avec leurs quantités, un par ligne.
+3. Choisissez la **Catégorie**. Si un filtre est actif, elle est déjà proposée. Pour une entrée ou un plat, cochez les familles de mets. Pour un dessert, les accords sont automatiques. Saisissez les ingrédients avec leurs quantités, un par ligne.
 4. Décrivez la première étape. Touchez **Ajouter une image** pour l’illustrer, puis **Ajouter une étape** pour continuer. Chaque étape doit avoir un texte.
 5. Pour changer l’ordre, faites glisser la poignée à gauche du numéro et relâchez au niveau du trait. Les flèches permettent le même déplacement. La photo suit le texte et les numéros se mettent à jour.
 6. **Retirer l’image** conserve le texte. La croix d’une étape enlève son texte et sa photo. Gardez au moins une étape. **Enregistrer la recette** partage les changements avec le foyer.
@@ -103,7 +107,11 @@ Les anciennes recettes restent lisibles. Chaque ligne de l’ancienne préparati
 
 Ouvrez une recette pour obtenir jusqu’à trois vins en stock et une courte explication. La sélection tient compte des familles de mets, des ingrédients, du style du vin et de sa période de dégustation, si elle est renseignée. **Autres accords** propose les autres vins compatibles.
 
-Si les suggestions manquent, vérifiez le stock et les familles cochées sur les deux fiches. Par exemple, pour un saumon rôti, cochez **Poisson** sur la recette et sur les vins adaptés. Consulter une suggestion ne retire aucune bouteille de la cave.
+Pour un **Dessert**, les anciennes associations salées sont ignorées. L’application recherche des vins dont la fiche indique **Desserts** ou dont le nom ou l’appellation permet de reconnaître certains styles doux, comme le Sauternes. Pour un gâteau au chocolat, elle privilégie par exemple un Banyuls rouge. Pour un flan peu sucré, un demi-sec peut convenir. Vérifiez la douceur réelle de la bouteille et du dessert avant de servir.
+
+Un vin manque pour vos desserts ? Un administrateur peut ouvrir sa fiche dans **Ma cave**, choisir **Modifier la fiche**, cocher **Desserts** dans les familles de mets et enregistrer. Si aucun vin disponible ne convient, la liste reste vide.
+
+Si les suggestions manquent pour une entrée ou un plat, vérifiez le stock et les familles cochées sur les deux fiches. Par exemple, pour un saumon rôti, cochez **Poisson** sur la recette et sur les vins adaptés. Consulter une suggestion ne retire aucune bouteille de la cave.
 
 ## 7. Configurer Home Assistant MCP pour ChatGPT
 
@@ -149,6 +157,7 @@ L’administrateur peut aussi utiliser **Paramètres → Reconnaissance des bout
 ### Cuisiner ou compléter le carnet
 
 - Pour choisir un menu, demandez « Consulte mes recettes et mes vins en stock. Quel vin accompagnerait le mieux le saumon et pourquoi ? »
+- Pour ajouter un dessert, demandez « Ajoute une crème brûlée pour quatre personnes dans Cave Cuisine, catégorie dessert, avec une photo vérifiée. Relis le carnet et donne-moi les accords disponibles. »
 - Pour ajouter un plat, demandez « Ajoute dans la liste Cave Cuisine une recette de risotto aux champignons pour quatre personnes, au format RECETTE1, avec une photo vérifiée. Relis le carnet pour confirmer l’ajout. » Les ajouts directs exigent une photo accessible et un titre distinct. Ils apparaissent dans le carnet sans passer par le panier. Ajoutez ensuite les images des étapes dans l’application.
 - Pour corriger un vin, l’administrateur peut utiliser **Paramètres → Copier la consigne de mise à jour**. Demandez de relire la fiche, de vérifier le millésime et de modifier uniquement les informations souhaitées. Une correction de ce type ne change pas la quantité.
 

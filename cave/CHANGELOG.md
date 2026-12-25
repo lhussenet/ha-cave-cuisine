@@ -1,3 +1,10 @@
+## 1.11.0
+
+- Dans **Mes recettes**, choisissez **Toutes**, **Entrées**, **Plats** ou **Desserts** et recherchez un ingrédient dans la sélection.
+- La catégorie des anciennes recettes est proposée automatiquement. Pour la changer, ouvrez **Modifier la recette → Catégorie**. Les photos et les étapes sont conservées.
+- Les desserts ont leurs propres accords. Un administrateur peut aussi cocher **Desserts** sur un vin. Les fiches, les compteurs et les suggestions transmises à Home Assistant utilisent les mêmes critères.
+- Le carnet partagé avec ChatGPT indique la catégorie de chaque recette. Les anciens formats d’ajout restent acceptés.
+
 ## 1.10.0
 
 - Accès à Ma cave depuis la barre latérale pour les utilisateurs Home Assistant. Vérifier les comptes du foyer avant la mise à jour. Tout compte standard identifié peut ajuster le stock, ajouter des vins, valider le panier et modifier les recettes.

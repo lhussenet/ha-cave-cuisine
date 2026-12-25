@@ -107,6 +107,22 @@ async function run(){
   vm.runInContext("recipes=[{id:'p',name:'Plat',tags:[],ingredients:'Sel',steps:'Saler'}];go('recipe','p')",context)
   assert.match(app.innerHTML,/edit-recipe/)
   assert.doesNotMatch(app.innerHTML,/delete-recipe/)
+  vm.runInContext(`
+    recipes.push({...recipes[0],id:'d',name:'Crème',ingredients:'Vanille',tags:['epice']})
+    readMenu({menu:{p:{course:'plat',wines:[]},d:{course:'dessert',wines:['sample']}}})
+    courseFilter='dessert'
+    recipeSearch='vanille'
+    go('recipes')
+  `,context)
+  assert.match(app.innerHTML,/data-course="dessert" aria-pressed="true"/)
+  assert.match(app.innerHTML,/data-recipe="d"/)
+  assert.doesNotMatch(app.innerHTML,/data-recipe="p"/)
+  assert.equal(vm.runInContext("compatible({id:'sample'},recipes[1])",context),true)
+  assert.match(vm.runInContext("recipeSearch='sel';recipeItems()",context),/Aucune recette/)
+  assert.match(vm.runInContext("courseFilter='all';recipeItems()",context),/data-recipe="p"/)
+  assert.match(vm.runInContext("courseFields(recipes[1])",context),/value="dessert" selected/)
+  assert.match(vm.runInContext("tagChecks(['dessert'])",context),/value="dessert" checked/)
+  assert.equal(vm.runInContext("normalizeRecipe({...recipes[1],course:'dessert'}).course",context),'dessert')
   console.log('Panier et actualisation des fiches OK')
 }
 run().catch(error=>{console.error(error);process.exitCode=1})

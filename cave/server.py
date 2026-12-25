@@ -5,10 +5,10 @@ from pathlib import Path
 
 if __package__:
     from .photos import preview
-    from .cookbook import PREFIXES as RECIPE_PREFIXES, import_recipes, recommendations, recipe_sensor
+    from .cookbook import PREFIXES as RECIPE_PREFIXES, import_recipes, recipe_info, recipe_sensor, COURSES, LABELS as TAGS
 else:
     from photos import preview
-    from cookbook import PREFIXES as RECIPE_PREFIXES, import_recipes, recommendations, recipe_sensor
+    from cookbook import PREFIXES as RECIPE_PREFIXES, import_recipes, recipe_info, recipe_sensor, COURSES, LABELS as TAGS
 
 ROOT = Path(__file__).parent
 DATA = Path(os.getenv("CAVE_DATA","/data"))
@@ -61,6 +61,8 @@ def write(doc, internal=False, *, actor=None):
                     not 0<=r['quantity']<=9999 or type(r['year']) is not int or
                     r['type'] not in ['Rouge','Blanc','Rosé','Effervescent'] or not r['appellation'].strip()):
                     raise ValueError()
+            elif 'course' in r and r['course'] not in COURSES:
+                raise ValueError()
             elif not isinstance(r['ingredients'],str) or not valid_steps(r['steps']):
                 raise ValueError()
     with sqlite3.connect(DB) as c:
@@ -97,8 +99,6 @@ def write(doc, internal=False, *, actor=None):
     return True
 
 LIST = 'todo.cave_cuisine'
-TAGS = {'boeuf','canard','agneau','volaille','poisson','fruits de mer','fromage',
-        'champignon','charcuterie','apero','epice','veau'}
 
 def ha_request(path, payload=None):
     token = os.environ.get('SUPERVISOR_TOKEN')
@@ -416,7 +416,7 @@ def basket_action(req,items=None,*,actor=None):
     if action=='confirm':
         result['wines'] = doc['wines']
         result['movements'] = doc['movements']
-        result['pairings'] = recommendations(doc)
+        result.update(recipe_info(doc))
     return 200, result
 
 def messages(wines):
@@ -522,7 +522,7 @@ def member_change(request):
                 raise ValueError()
         doc['wines'].append(item)
     elif action == 'recipe':
-        allowed = {'id','name','servings','prep','cook','tags','ingredients','steps','photo','imageIndex'}
+        allowed = {'id','name','course','servings','prep','cook','tags','ingredients','steps','photo','imageIndex'}
         if set(item)-allowed:
             raise PermissionError()
         for key, low, high in [('servings',1,100),('prep',0,1440),('cook',0,1440)]:
@@ -593,7 +593,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.admin:
                 doc.pop('movements',None)
                 doc['wines'] = public_wines(doc['wines'])
-            return self.reply(200,dict(doc,admin=self.admin,pairings=recommendations(doc)))
+            return self.reply(200,dict(doc,admin=self.admin,**recipe_info(doc)))
         mime={'index.html':'text/html; charset=utf-8','steps.js':'text/javascript','recipes.jpg':'image/jpeg','style.css':'text/css','app.js':'text/javascript','data.js':'text/javascript','cave-card.js':'text/javascript'}.get(name)
         if not mime: return self.reply(404,{})
         self.reply(200,(ROOT/'dist'/name).read_bytes(),mime)
@@ -644,7 +644,7 @@ class Handler(BaseHTTPRequestHandler):
                 if doc is None:
                     return self.reply(409,{})
             if not write(doc,actor=self.actor): return self.reply(409,{})
-            result = dict(rev=doc['rev']+1,pairings=recommendations(doc))
+            result = dict(rev=doc['rev']+1,**recipe_info(doc))
             if self.admin:
                 result['movements'] = doc['movements']
             self.reply(200,result)

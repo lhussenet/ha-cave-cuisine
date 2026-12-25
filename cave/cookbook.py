@@ -23,13 +23,37 @@ def photo_url(obj):
 LABELS = dict(boeuf='bœuf', veau='veau', agneau='agneau', canard='canard',
               volaille='volaille', poisson='poisson', fromage='fromages',
               champignon='champignons', charcuterie='charcuterie',
-              apero='apéritif', epice='plats épicés')
+              apero='apéritif', epice='plats épicés', dessert='desserts')
 LABELS['fruits de mer'] = 'fruits de mer'
 PROTEINS = set('boeuf veau agneau canard volaille poisson'.split()) | {'fruits de mer'}
 
 def fold(value):
-    return ' '.join(unicodedata.normalize('NFKD', value.casefold().replace('œ','oe'))
+    return ' '.join(unicodedata.normalize('NFKD', value.casefold().replace('œ','oe').replace('‑','-'))
                     .encode('ascii','ignore').decode().split())
+
+COURSES = {'entree': 'Entrée', 'plat': 'Plat', 'dessert': 'Dessert'}
+
+
+def recipe_course(recipe):
+    """Classify older recipes without rewriting the household's data."""
+    if 'course' in recipe:
+        return recipe['course']
+    name = fold(recipe['name'])
+    if 'dessert' in recipe['tags'] or re.search(
+            r'\b(desserts?|tiramisu|clafoutis|panna cotta|creme brulee|creme caramel|'
+            r'flan (?:patissier|parisien|au caramel|a la vanille)|gateau au chocolat|'
+            r'mousse au chocolat|fondant au chocolat|brownies?|cheesecake|profiteroles?|'
+            r'fondant au caramel|moelleux au chocolat|creme anglaise|paris.brest|'
+            r'riz au lait|macarons?|mille.feuille|fraisier|pavlova|tarte au sucre|'
+            r'sorbets?|glaces? (?:au|a la|aux)|salade de fruits|ile flottante|'
+            r'tartes? tatin|(?:tarte(?:lette)?s?|gateaux?|crumble|mousse|crepes?) '
+            r'.*(?:pommes?|poires?|fraises?|framboises?|fruits|citron|chocolat|sucre|vanille))\b', name):
+        return 'dessert'
+    if re.match(r'(?:entree|salade|veloute|soupe|gaspacho|terrine|verrines?|'
+                r'carpaccio|saint.jacques|foie gras|huitres|bruschetta)\b', name):
+        return 'entree'
+    return 'plat'
+
 
 def parse_recipe(summary):
     if len(summary)>16000:
@@ -47,10 +71,21 @@ def parse_recipe(summary):
         if type(obj[key]) is not int or not low<=obj[key]<=high:
             raise ValueError()
         recipe[key] = obj[key]
-    tags = obj['tags']
+    if 'course' in obj:
+        course = fold(obj['course']) if isinstance(obj['course'],str) else ''
+        if course not in COURSES:
+            raise ValueError()
+        recipe['course'] = course
+    tags = obj.get('tags',[])
+    if tags==[] and recipe.get('course')=='dessert':
+        tags = ['dessert']
     if not isinstance(tags,list) or not tags or not all(t in LABELS for t in tags):
         raise ValueError()
     recipe['tags'] = list(dict.fromkeys(tags))
+    if recipe_course(recipe)=='dessert':
+        recipe['tags'] = ['dessert']
+    elif 'dessert' in tags:
+        raise ValueError()
     recipe["photoUrl"] = photo_url(obj)
     return recipe
 
@@ -115,24 +150,63 @@ STYLES = [
     ('comte|fromages','arbois|vouvray|riesling','Un blanc qui rafraîchit le palais entre deux bouchées.'),
 ]
 
-def pairings(recipe, wines):
-    tags = recipe['tags']
+def dessert_pairing(wine, chocolate):
+    # Neither a fruity aroma nor a grape variety establishes sweetness.
+    style = fold(wine['appellation']+' '+wine['name'])
+    explicit = 'dessert' in wine['tags']
+    if not re.search(r'\b(?:sec|brut|extra.dry|dry|zero dosage)\b',style):
+        if re.search(r'\b(?:banyuls|maury|porto|rivesaltes grenat)\b',style):
+            if chocolate and wine['type']=='Rouge':
+                return 16, 'La douceur et les notes de fruits noirs accompagnent le chocolat.'
+            return 7, 'La douceur de ce vin accompagne les desserts riches.'
+        if re.search(r'\b(?:sauternes|barsac|monbazillac|coteaux du layon|bonnezeaux|'
+                     r'quarts de chaume|vendanges tardives|liquoreux|moelleux|doux|'
+                     r'muscat de (?:beaumes|rivesaltes|frontignan|lunel|mireval))\b',style):
+            return 12, 'La douceur du vin équilibre le sucre du dessert.'
+    if explicit:
+        return 10, 'La fiche de ce vin recommande un accord avec les desserts.'
+    if not chocolate and re.search(r'\bdemi[ -]?sec\b',style):
+        return 5, 'À essayer si le dessert est peu sucré, pour préserver la fraîcheur du demi-sec.'
+    return None
+
+
+def recipe_matches(recipe, wines):
+    course = recipe_course(recipe)
+    tags = [t for t in recipe['tags'] if t!='dessert' and t in LABELS]
     main = next((t for t in tags if t in PROTEINS),None)
-    dish = fold(recipe['name']+' '+recipe.get('ingredients',''))
+    title = fold(recipe['name'])
+    dish = title+' '+fold(recipe.get('ingredients',''))
+    chocolate = bool(re.search(r'chocolat|cacao|brownie',dish))
+    if course!='dessert':
+        rules = sorted(STYLES,key=lambda rule:not re.search(rule[0],title))
     year = date.today().year
     ranked = []
+    compatible = []
     for wine in wines:
-        common = [t for t in tags if t in wine['tags'] and t in LABELS]
-        if wine['quantity']<=0 or not common or (main and main not in common):
+        if course=='dessert':
+            match = dessert_pairing(wine,chocolate)
+            if not match:
+                continue
+            score,reason = match
+        else:
+            common = [t for t in tags if t in wine['tags']]
+            if not common or (main and main not in common):
+                continue
+            style = fold(wine['appellation']+' '+str(wine.get('grapes','')))
+            score = 4*len(common)
+            reason = 'Accord de la fiche avec '+', '.join(LABELS[t] for t in common)+'.'
+            for food,profile,why in rules:
+                if re.search(food,dish) and re.search(profile,style):
+                    score += 12 if re.search(food,title) else 5
+                    reason = why
+                    break
+            if wine['type']=='Rouge' and main in ('boeuf','agneau','canard'):
+                score += 2
+            if wine['type']=='Blanc' and main in ('poisson','fruits de mer'):
+                score += 2
+        compatible.append(wine['id'])
+        if wine['quantity']<=0:
             continue
-        style = fold(wine['appellation']+' '+str(wine.get('grapes','')))
-        score = 4*len(common)
-        reason = 'Accord de la fiche avec '+', '.join(LABELS[t] for t in common)+'.'
-        for food,profile,why in sorted(STYLES,key=lambda rule:not re.search(rule[0],fold(recipe['name']))):
-            if re.search(food,dish) and re.search(profile,style):
-                score += 12 if re.search(food,fold(recipe['name'])) else 5
-                reason = why
-                break
         start,end = wine.get('drinkFrom'),wine.get('drinkTo')
         if type(start) is int and type(end) is int:
             if start<=year<=end:
@@ -140,16 +214,17 @@ def pairings(recipe, wines):
             else:
                 score -= 4
                 reason += ' Hors période indicative de dégustation.'
-        if wine['type']=='Rouge' and main in ('boeuf','agneau','canard'):
-            score += 2
-        if wine['type']=='Blanc' and main in ('poisson','fruits de mer'):
-            score += 2
         detail = {k:wine[k] for k in ('id','name','appellation','type','year','quantity')}
         ranked.append((-score,wine['appellation'],wine['id'],dict(detail,raison=reason)))
-    return [entry[-1] for entry in sorted(ranked)[:3]]
+    return dict(course=course,wines=compatible), [entry[-1] for entry in sorted(ranked)[:3]]
 
-def recommendations(doc):
-    return {r['id']:pairings(r,doc['wines']) for r in doc['recipes']}
+
+def recipe_info(doc):
+    menu, picks = {}, {}
+    for recipe in doc['recipes']:
+        key = recipe['id']
+        menu[key], picks[key] = recipe_matches(recipe,doc['wines'])
+    return dict(menu=menu,pairings=picks)
 
 def recipe_sensor(doc):
     key = 'recettes'
@@ -165,10 +240,12 @@ def recipe_sensor(doc):
         steps = r['steps']
         if isinstance(steps,list):
             steps = '\n'.join(step['text'] for step in steps)
-        entries.append(dict(id=r['id'],nom=r['name'],personnes=r.get('servings',4),
+        menu,picks = recipe_matches(r,doc['wines'])
+        course = menu['course']
+        entries.append(dict(categorie=COURSES[course],id=r['id'],nom=r['name'],personnes=r.get('servings',4),
                             preparation_min=r.get('prep',0),cuisson_min=r.get('cook',0),
                             ingredients=r['ingredients'],etapes=steps,
-                            tags=r['tags'],hasPhoto=bool(r.get('photo')),
+                            tags=['dessert'] if course=='dessert' else r['tags'],hasPhoto=bool(r.get('photo')),
                             photoStatus=r.get('photoStatus',''),photoError=r.get('photoError',''),photoRequest=r.get('photoRequest',''),
-                            accords=pairings(r,doc['wines'])))
+                            accords=picks))
     return key,config,len(entries),{'recettes':entries}

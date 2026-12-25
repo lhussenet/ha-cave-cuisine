@@ -1,8 +1,8 @@
 # Cave & Cuisine · Home Assistant
 
-Une cave et un carnet de recettes partagés à la maison. Retrouvez les vins de chaque région sur la carte de France, ajustez le stock et choisissez un accord parmi les bouteilles disponibles. Le carnet permet de préparer une recette pas à pas, avec des photos.
+Une cave et un carnet de recettes partagés à la maison. Retrouvez les vins de chaque région sur la carte de France, ajustez le stock et choisissez un accord parmi les bouteilles disponibles. Filtrez vos recettes par entrée, plat ou dessert et suivez les étapes en photos. Les desserts ont leurs propres suggestions de vins.
 
-**Version 1.10.0** · [Guide complet en français](cave/DOCS.md) · [Nouveautés](cave/CHANGELOG.md) · [Référence complémentaire](REFERENCE.md)
+**Version 1.11.0** · [Guide complet en français](cave/DOCS.md) · [Nouveautés](cave/CHANGELOG.md) · [Référence complémentaire](REFERENCE.md)
 
 ## Installer sur Home Assistant OS
 
