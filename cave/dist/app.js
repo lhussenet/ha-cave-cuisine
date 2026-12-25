@@ -109,7 +109,7 @@ glass:'<path d="M8 3h8l2 7a6 6 0 0 1-12 0l2-7zm4 13v5m-4 0h8M7 10h10"/>',home:'<
 const btn=(label,action,ico='',cls='')=>'<button class="btn '+cls+'" data-action="'+action+'">'+(ico?icon(ico):'')+e(label)+'</button>';
 function navButton(v,label,ico,mobile=false){return '<button class="'+(mobile?'':'nav-btn ') +((view===v||(v==='wines'&&view==='wine')||(v==='recipes'&&view==='recipe'))?'active':'')+'" data-nav="'+v+'">'+icon(ico)+'<span>'+label+'</span></button>'}
 function brand(){return '<button class="brand" data-nav="home"><span class="brand-mark">'+icon('glass')+'</span><span><h2>Cave &amp; Cuisine</h2><small>Le plaisir des accords</small></span></button>'}
-function shell(content){return '<div class="mobile-nav">'+brand()+'<div class="mobile-links">'+navButton('home','Accueil','home',true)+navButton('wines','Cave','bottle',true)+navButton('recipes','Recettes','book',true)+navButton('settings','Paramètres','settings',true)+'</div></div><div class="shell"><aside>'+brand()+'<div class="nav-label">Ma collection</div>'+navButton('home','Vue d’ensemble','home')+navButton('wines','Ma cave','bottle')+navButton('recipes','Mes recettes','book')+'<div class="nav-bottom">'+navButton('settings','Paramètres','settings')+'<p class="app-version">Version 1.9.0</p></div></aside><main class="main">'+content+'</main></div>'}
+function shell(content){return '<div class="mobile-nav">'+brand()+'<div class="mobile-links">'+navButton('home','Accueil','home',true)+navButton('wines','Cave','bottle',true)+navButton('recipes','Recettes','book',true)+navButton('settings','Paramètres','settings',true)+'</div></div><div class="shell"><aside>'+brand()+'<div class="nav-label">Ma collection</div>'+navButton('home','Vue d’ensemble','home')+navButton('wines','Ma cave','bottle')+navButton('recipes','Mes recettes','book')+'<div class="nav-bottom">'+navButton('settings','Paramètres','settings')+'<p class="app-version">Version 1.9.1</p></div></aside><main class="main">'+content+'</main></div>'}
 function go(v,x=''){view=v;activeId=x;if(v==='wines'&&x!=='return'){search='';type='all';region=x||'all'}if(v==='recipes')recipeSearch='';render();window.scrollTo({top:0,behavior:'instant'})}
 function stats(){let inventory=wines.filter(w=>w.quantity>0);return '<div class="stats">'+[
 ['bottle',wines.reduce((s,w)=>s+Number(w.quantity||0),0),'Bouteilles en cave'],['glass',inventory.length,'Références disponibles'],['map',new Set(inventory.map(w=>w.region)).size,'Régions viticoles'],['book',recipes.length,'Recettes maison']].map(([i,n,l])=>'<div class="stat"><span class="stat-icon">'+icon(i)+'</span><div><strong>'+n+'</strong><div class="stat-label">'+l+'</div></div></div>').join('')+'</div>'}
@@ -117,7 +117,24 @@ function bottle(w){if(w.photo)return '<img class="bottle-photo" src="'+e(w.photo
 function compatible(w,r){const protein=['boeuf','veau','agneau','canard','poisson','fruits de mer','volaille'].find(t=>r.tags.includes(t));return protein?w.tags.includes(protein):r.tags.some(t=>w.tags.includes(t))}
 function matches(w,r){return w.quantity>0&&compatible(w,r)}
 function wineCard(w){return '<button class="card wine-card" data-wine="'+e(w.id)+'"><div class="bottle-bg">'+bottle(w)+'</div><div class="wine-content"><div class="wine-type" style="color:'+colors[w.type]+'"><span class="dot" style="background:'+colors[w.type]+'"></span>'+e(w.type)+' · '+e(w.year)+'</div><h3>'+e(w.name)+'</h3><div class="wine-app">'+e(w.appellation)+' · '+e(regionName(w.region))+'</div><div class="wine-bottom"><span class="pill">'+w.quantity+' bouteille'+(w.quantity!==1?'s':'')+'</span><span class="muted">'+recipes.filter(r=>matches(w,r)).length+' accord(s)</span></div></div></button>'}
-function photoHtml(r){if(r.photo)return '<div class="recipe-photo uploaded" role="img" aria-label="'+e(r.name)+'" style="background-image:url(&quot;'+e(r.photo)+'&quot;)"></div>';return '<div class="recipe-photo empty">'+icon('utensils')+'</div>'}
+// Original covers share a 4 × 2 sheet. Backups imported by 1.9.0 lost
+// imageIndex, but retained the original recipe identifiers r1 through r8.
+function coverIndex(r){
+  if(Number.isInteger(r.imageIndex)&&r.imageIndex>=0&&r.imageIndex<8)return r.imageIndex
+  if(/^r[1-8]$/.test(r.id))return Number(r.id[1])-1
+}
+function photoHtml(r){
+  if(r.photo)return '<div class="recipe-photo uploaded" role="img" aria-label="'+e(r.name)+'" style="background-image:url(&quot;'+e(r.photo)+'&quot;)"></div>'
+  const index=coverIndex(r)
+  if(index!==undefined){
+    // Crop inside each tile so that adjacent dishes never show at the edges.
+    const x=(index%4)*444+3,y=Math.floor(index/4)*444+3
+    return '<div class="recipe-photo original" role="img" aria-label="'+e(r.name)+'">'+
+      '<svg aria-hidden="true" viewBox="'+x+' '+y+' 437 437" preserveAspectRatio="xMidYMid slice">'+
+      '<image href="recipes.jpg" width="1774" height="887"/></svg></div>'
+  }
+  return '<div class="recipe-photo empty">'+icon('utensils')+'</div>'
+}
 function recipeCard(r){let count=wines.filter(w=>matches(w,r)).length;return '<button class="card recipe-card" data-recipe="'+e(r.id)+'">'+photoHtml(r)+'<div class="recipe-content"><h3>'+e(r.name)+'</h3><div class="recipe-meta"><span class="inline-icon">'+icon('clock')+duration(r.prep+r.cook)+'</span><span class="inline-icon">'+icon('users')+r.servings+' pers.</span></div><div class="match-count">'+count+' vin'+(count!==1?'s':'')+' de votre cave</div></div></button>'}
 function duration(n){n=Number(n)||0;return n>=60?Math.floor(n/60)+' h'+(n%60?' '+n%60:''):n+' min'}
 
@@ -194,7 +211,7 @@ function scan(){photo='';modal('Photographier une bouteille','<div class="notice
 function safePhoto(v){return typeof v==='string'&&/^data:image\/(jpeg|png|webp|gif);base64,/.test(v)?v:''}
 function validateWine(w){return w&&typeof w.name==='string'&&typeof w.appellation==='string'&&REGIONS.some(r=>r[0]===w.region)&&Object.keys(colors).includes(w.type)&&Number.isFinite(Number(w.year))&&Number(w.year)>=1900&&Number(w.year)<=2100&&Number.isInteger(Number(w.quantity))&&Number(w.quantity)>=0&&Array.isArray(w.tags)}
 function normalizeWine(w){return {id:String(w.id||id()),name:String(w.name||''),appellation:String(w.appellation||''),region:w.region,type:w.type,year:Number(w.year),quantity:Number(w.quantity),grapes:String(w.grapes||''),aromas:String(w.aromas||''),drinkFrom:Number(w.drinkFrom)||'',drinkTo:Number(w.drinkTo)||'',tags:w.tags.filter(t=>Object.hasOwn(TAGS,t)),notes:String(w.notes||''),photo:safePhoto(w.photo)}}
-function normalizeRecipe(r){return {id:String(r.id||id()),name:String(r.name||''),prep:Math.max(0,Number(r.prep)||0),cook:Math.max(0,Number(r.cook)||0),servings:Math.max(1,Number(r.servings)||4),ingredients:String(r.ingredients||''),steps:recipeSteps(r.steps),tags:Array.isArray(r.tags)?r.tags.filter(t=>Object.hasOwn(TAGS,t)):[],photo:safePhoto(r.photo)}}
+function normalizeRecipe(r){return {id:String(r.id||id()),name:String(r.name||''),prep:Math.max(0,Number(r.prep)||0),cook:Math.max(0,Number(r.cook)||0),servings:Math.max(1,Number(r.servings)||4),ingredients:String(r.ingredients||''),steps:recipeSteps(r.steps),imageIndex:coverIndex(r),tags:Array.isArray(r.tags)?r.tags.filter(t=>Object.hasOwn(TAGS,t)):[],photo:safePhoto(r.photo)}}
 document.addEventListener('click',async ev=>{
 const el=ev.target.closest('[data-nav],[data-wine],[data-recipe],[data-action]');if(!el){if(ev.target.classList.contains('overlay'))close();return}if(el.tagName==='BUTTON')ev.preventDefault();
 if(el.dataset.nav){go(el.dataset.nav);return}

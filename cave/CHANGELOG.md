@@ -1,3 +1,8 @@
+## 1.9.1
+
+- Rétablissement des huit photos de couverture des anciennes recettes, y compris après un import réalisé en 1.9.0. Les photos personnelles restent prioritaires.
+- L’icône des recettes sans photo reste dans son cadre. La mise à jour ne modifie aucune fiche et ne crée aucune recette.
+
 ## 1.9.0
 
 - Sur la fiche du vin, ajuster la quantité puis choisir Valider pour enregistrer un seul mouvement. Le bouton apparaît uniquement en cas de changement.

@@ -510,7 +510,7 @@ class Handler(BaseHTTPRequestHandler):
         if name=='api':
             doc=read()
             return self.reply(200,dict(doc,pairings=recommendations(doc)))
-        mime={'index.html':'text/html; charset=utf-8','steps.js':'text/javascript','style.css':'text/css','app.js':'text/javascript','data.js':'text/javascript','cave-card.js':'text/javascript'}.get(name)
+        mime={'index.html':'text/html; charset=utf-8','steps.js':'text/javascript','recipes.jpg':'image/jpeg','style.css':'text/css','app.js':'text/javascript','data.js':'text/javascript','cave-card.js':'text/javascript'}.get(name)
         if not mime: return self.reply(404,{})
         self.reply(200,(ROOT/'dist'/name).read_bytes(),mime)
     def do_POST(self):

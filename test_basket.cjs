@@ -28,7 +28,18 @@ function click(action){
   return handlers.click({target:{closest:()=>({dataset:{action},closest:()=>({dataset:{entry:'sample'}})})}})
 }
 async function run(){
-  await vm.runInNewContext(['data.js','app.js'].map(file=>fs.readFileSync('cave/dist/'+file,'utf8')).join('\n;'),context)
+  await vm.runInNewContext(['data.js','steps.js','app.js'].map(file=>fs.readFileSync('cave/dist/'+file,'utf8')).join('\n;'),context)
+  const covers = new Set()
+  for(let i=0;i<8;i++){
+    const original = vm.runInContext(`photoHtml({id:'r${i+1}',imageIndex:${i}})`,context)
+    assert.match(original,/recipes\.jpg/)
+    assert.equal(vm.runInContext(`photoHtml({id:'r${i+1}'})`,context),original)
+    covers.add(original)
+  }
+  assert.equal(covers.size,8)
+  assert.equal(vm.runInContext("normalizeRecipe({id:'custom',imageIndex:0}).imageIndex",context),0)
+  assert.match(vm.runInContext("photoHtml({id:'r1',photo:'data:image/jpeg;base64,YQ=='})",context),/uploaded/)
+  assert.match(vm.runInContext("photoHtml({id:'custom'})",context),/recipe-photo empty/)
   assert.match(app.innerHTML,/Ajouter 2 × Clos &lt;test&gt;/)
   await click('basket-edit')
   assert.match(overlay.innerHTML,/Enregistrer dans le panier/)

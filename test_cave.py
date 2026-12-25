@@ -95,7 +95,7 @@ class TestCave(unittest.TestCase):
         d['wines'][6]['quantity']=-1
         self.request(d,400)
         self.request(d,403,headers={})
-        for path in ['/','/app.js','/cave-card.js','/steps.js']: self.request(path=path)
+        for path in ['/','/app.js','/cave-card.js','/steps.js','/recipes.jpg']: self.request(path=path)
         self.request(path='/../server.py',status=404)
 
     def test_basket(self):

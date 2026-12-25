@@ -121,3 +121,7 @@ cave-cuisine-card>.btn:hover{background:#efdaaa}
 .step-editor.insertBefore::before{top:-9px}
 .step-editor.insertAfter::after{bottom:-9px}
 @media(max-width:480px){.step-editor{padding:8px}.step-tools{gap:1px}.step-tools button{width:31px}}
+
+.recipe-photo.original,.recipe-photo.empty{overflow:hidden}
+.recipe-photo.original svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.recipe-photo.empty svg{width:44px;height:44px;max-width:60%;max-height:60%}
