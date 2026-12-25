@@ -3,6 +3,11 @@ import os,tempfile,threading,json,http.client,unittest
 from cave import server as app
 from pathlib import Path
 
+ADMIN={'X-Cave':'1','X-Remote-User-Id':'owner','X-Remote-User-Display-Name':'Lou',
+       'X-Remote-User-Groups':'system-users,system-admin'}
+MEMBER={'X-Cave':'1','X-Remote-User-Id':'family','X-Remote-User-Display-Name':'Camille',
+        'X-Remote-User-Groups':'system-users'}
+
 class TestCave(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory()
@@ -20,7 +25,7 @@ class TestCave(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         threading.Thread(target=self.server.serve_forever,daemon=True).start()
 
-    def request(self,doc=None,status=200,path='/api',headers={'X-Cave':'1'}):
+    def request(self,doc=None,status=200,path='/api',headers=ADMIN):
         c=http.client.HTTPConnection(*self.server.server_address,timeout=3)
         c.request('POST' if doc else 'GET',path,json.dumps(doc) if doc else None,headers)
         r=c.getresponse()
@@ -28,6 +33,66 @@ class TestCave(unittest.TestCase):
         body=r.read()
         c.close()
         if path in ('/api','/basket','/preview','/diagnostic','/wine-sync'): return json.loads(body)
+    def test_ingress_permissions(self):
+        self.request(headers={'X-Remote-User-Groups':'system-admin'},status=403)
+        self.request({'rev':1},headers={'X-Cave':'1'},status=403)
+        self.assertTrue(self.request()['admin'])
+        self.assertFalse(self.request(headers={'X-Remote-User-Id':'u'})['admin'])
+        self.assertFalse(self.request(headers={**MEMBER,'X-Remote-User-Groups':'system-admin-fake'})['admin'])
+        doc=self.request()
+        doc['wines'][0]['notes']='Réservé aux administrateurs'
+        self.request(doc)
+        guest=self.request(headers=MEMBER)
+        self.assertNotIn('notes',guest['wines'][0])
+        self.assertNotIn('movements',guest)
+        self.assertNotIn('seen',guest)
+        guest['admin']=True
+        guest['stockConfirmed']=True
+        self.request(guest,403,headers=MEMBER)
+        guest['recipes'].pop()
+        guest['wines'].pop()
+        self.request(guest,403,headers=MEMBER)
+        for endpoint in ('/diagnostic','/wine-sync','/recipes-sync'):
+            self.request({'sync':True},403,path=endpoint,headers=MEMBER)
+        self.request({'action':'discard','id':'x','rev':2},403,path='/basket',headers=MEMBER)
+        self.assertEqual(self.request()['rev'],2)
+        doc=self.request()
+        doc['stockConfirmed']=True
+        doc['wines'].pop()
+        doc['recipes'].pop()
+        self.request(doc)
+        self.assertEqual(self.request()['movements'][0]['actor'],'Lou')
+
+    def test_member_changes(self):
+        def change(action,item,status=200,rev=None):
+            data=dict(rev=rev or app.read()['rev'],action=action,item=item,stockConfirmed=True)
+            result=self.request(data,status,headers=MEMBER)
+            self.assertNotIn('movements',result)
+        change('stock',dict(id='v1',quantity=3))
+        self.assertEqual(self.request()['movements'][0]['actor'],'Camille')
+        change('stock',dict(id='v1',quantity=6),409,rev=1)
+        change('stock',dict(id='v1',quantity=1,actor='Lou'),403)
+        change('delete',dict(id='v1'),403)
+        change('stock',dict(id='v1',quantity=-1),400)
+        wine=dict(id='new',region='loire',appellation='Saumur',name='Test',type='Blanc',year=2023,quantity=1,tags=[])
+        change('add-wine',wine)
+        change('add-wine',wine,403)
+        self.assertEqual(app.read()['wines'][0]['quantity'],3)
+        recipe=dict(id='plat',name='Salade',servings=2,prep=5,cook=0,ingredients='Laitue',steps=[dict(text='Laver')],tags=[])
+        change('recipe',recipe)
+        change('recipe',dict(recipe,prep=7))
+        change('recipe',dict(recipe,servings='invalide'),400)
+        self.assertEqual(app.read()['recipes'][-1]['prep'],7)
+        self.assertEqual(len(app.read()['recipes']),9)
+        def basket(action,**fields):
+            return self.request(dict(rev=app.read()['rev'],action=action,**fields),path='/basket',headers=MEMBER)
+        basket('paste',wine=wine)
+        result=basket('confirm')
+        self.assertNotIn('movements',result)
+        self.assertNotIn('notes',result['wines'][-1])
+        self.assertEqual(app.read()['movements'][0]['actor'],'Camille')
+        self.assertEqual(app.read()['wines'][-1]['quantity'],2)
+
     def test_auto_basket(self):
         from unittest.mock import patch
         initial=app.read()

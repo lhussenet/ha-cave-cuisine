@@ -1,152 +1,181 @@
-# Cave & Cuisine 1.9.1
+# Cave & Cuisine
 
-Application Home Assistant OS pour Raspberry Pi 64 bits (aarch64) et amd64. Base SQLite partagée dans /data/cave.sqlite. Interface via Ingress sans port public. Les photos et notes ne sont pas publiées sur MQTT. Les lecteurs MQTT autorisés et les utilisateurs HA ayant accès aux capteurs voient les vins. Les utilisateurs ayant accès à l’application partagent les mêmes droits de modification.
+**Guide de la famille et de l’administrateur · Version 1.10.0**
 
-## Carte d’accueil
+Ouvrez **Ma cave** dans la barre latérale de Home Assistant. Tous les membres du foyer retrouvent la même cave et le même carnet de recettes. Quand une personne retire une bouteille, le stock change pour tout le monde.
 
-La vue d’ensemble affiche la carte de France sans liste de vins. Toucher le nom ou le compteur d’une région ouvre Ma cave avec cette région sélectionnée et réinitialise la recherche et le type de vin. Depuis la fiche, Retour à la cave garde la sélection. Effacer réaffiche toutes les régions. Les commandes de saisie et de photographie sont dans Ma cave. La carte autonome du tableau de bord Home Assistant garde sa liste intégrée.
+**Vous venez de déboucher une bouteille ?** Ouvrez **Cave**, recherchez son nom, touchez **−** une fois, puis la coche verte. Sur la fiche du vin, le bouton s’appelle **Valider**.
 
-## Installer
+**Vous cherchez quoi servir ?** Ouvrez **Recettes**, choisissez le plat et descendez jusqu’à **Les meilleurs accords de ma cave**. Pour partir d’une bouteille, ouvrez sa fiche et consultez **Mes recettes idéales**.
 
-1. Sauvegarder Home Assistant. Si vous avez utilisé le prototype, exporter son JSON depuis le navigateur d'origine dans Paramètres. Ce fichier contiendra les photos personnelles.
-2. Pour la carte et les capteurs, démarrer l’application officielle Mosquitto broker et configurer l’intégration MQTT avec la découverte activée (préfixe homeassistant). Réutiliser le service existant si déjà présent. Le module demande les paramètres MQTT au Supervisor. Un courtier externe seul ne suffit pas pour cette version. L’application Ingress reste utilisable sans MQTT.
-3. Choisir UNE méthode. Depuis une archive, extraire le répertoire cave et le copier dans le partage Samba local_apps. Le fichier doit être local_apps/cave/config.yaml. Sur une version antérieure utilisant le partage addons, employer addons/cave. Dans Paramètres → Applications → Installer une application, menu ⋮ → Rechercher les mises à jour. Sélectionner Cave & Cuisine dans les applications locales.
-4. Si le dépôt GitHub est accessible au Supervisor, autre méthode possible au lieu de la copie locale. Dans la boutique d’applications → ⋮ → Dépôts, ajouter https://github.com/lhussenet/ha-cave-cuisine puis sélectionner Cave & Cuisine. Ne pas installer les deux exemplaires.
-5. Installer. Les nouvelles installations démarrent avec une cave et un carnet vides. Une mise à jour conserve les données déjà enregistrées. Garder mqtt activé pour la carte du tableau de bord. Démarrer, activer le démarrage automatique et l’affichage dans la barre latérale. Ouvrir l’interface.
-6. Si nécessaire, importer le JSON dans Paramètres. L’import remplace la collection partagée après confirmation. Après avoir ajusté le stock avec + et −, sélectionner **Valider**. Une référence à zéro reste dans Ma cave, mais disparaît de la carte. La première vue ne présente aucune recette. Le carnet de recettes est séparé. La photo d’un vin peut être jointe avec saisie manuelle ou import de la réponse JSON de ChatGPT. Aucun appel automatique à OpenAI.
-7. Inclure l’application dans les sauvegardes HA. Pour migrer entre installation locale et dépôt, exporter le JSON puis arrêter l’ancienne instance avant de démarrer la nouvelle et d’importer. Ne pas partager le fichier exporté. Limite de 32 Mio par enregistrement, photos comprises. Recharger la page après une modification sur un autre appareil. Une écriture concurrente est refusée.
+## 1. Qui peut faire quoi ?
 
-## Ajouter la carte au tableau de bord Sarry
+Chaque personne utilise son propre compte Home Assistant. Le propriétaire et les administrateurs ont les mêmes droits dans Cave & Cuisine. Les autres comptes identifiés ont le profil utilisateur. Il n’y a pas de mot de passe supplémentaire.
 
-Dans Outils de développement → États, vérifier sensor.cave_cuisine_bouteilles et son attribut vins. Si HA lui donne un autre identifiant, utiliser celui effectivement affiché dans le YAML ci-dessous.
+| Dans l’application | Utilisateur | Administrateur |
+| --- | :---: | :---: |
+| Consulter la carte, les vins, les recettes et les accords | Oui | Oui |
+| Ajouter un vin, ajuster la quantité | Oui | Oui |
+| Préparer, corriger et valider le panier partagé | Oui | Oui |
+| Ajouter ou modifier une recette et ses images | Oui | Oui |
+| Écarter une proposition du panier | Non | Oui |
+| Corriger une fiche de vin déjà enregistrée, lire ses notes | Non | Oui |
+| Supprimer un vin ou une recette | Non | Oui |
+| Accéder aux paramètres et à l’historique | Non | Oui |
+| Exporter ou restaurer la collection depuis les paramètres | Non | Oui |
 
-Copier uniquement cave/dist/cave-card.js dans le sous-dossier www du dossier contenant configuration.yaml. On peut aussi télécharger ce fichier dans Paramètres. Ne placer aucune sauvegarde ni base dans www. Redémarrer HA si le dossier www vient d’être créé. Dans Paramètres → Tableaux de bord → ⋮ → Ressources, ajouter /local/cave-card.js?v=1.0.1 comme module JavaScript. Activer le mode avancé du profil si nécessaire. Recharger la page.
+**Avant de partager**, vérifiez les comptes de votre foyer. Tous les comptes Home Assistant ayant accès à l’application pourront modifier les quantités et les recettes. Masquer un raccourci dans la barre latérale ne retire aucun droit. Les recettes, leurs photos et le contenu du panier sont partagés. Gardez les notes confidentielles hors du panier.
 
-Dans Sarry, modifier le tableau de bord et ajouter une carte manuelle.
+Les accès accordés dans Home Assistant à la liste **Cave Cuisine**, aux capteurs et à ChatGPT sont distincts. La section 7 explique ce que cela implique.
 
-```yaml
-type: custom:cave-cuisine-card
-entity: sensor.cave_cuisine_bouteilles
-```
+## 2. Installer ou mettre à jour
 
-Élargir la section pour afficher les deux colonnes au-delà de 720 px. En dessous, la liste passe sous la carte. Option facultative pour sélectionner au départ la Bourgogne, ajouter la ligne `region: bourgogne`. Toucher une région filtre la liste. Toucher un vin affiche son domaine. Pour sortir une bouteille, ouvrir la fiche dans l’application complète. La carte du tableau de bord est en lecture seule.
+### Si Cave & Cuisine est déjà installée
 
-## Carnet de recettes depuis ChatGPT
+1. Avec le compte administrateur, ouvrez **Paramètres → Système → Sauvegardes** dans Home Assistant. Créez une sauvegarde qui inclut Cave & Cuisine.
+2. Allez dans **Paramètres → Applications → Installer une application**. Dans le menu **⋮**, choisissez **Rechercher les mises à jour**. Sur les versions plus anciennes, les applications peuvent s’appeler « modules complémentaires ».
+3. Revenez à **Cave & Cuisine** et choisissez **Mettre à jour**. Attendez la fin du redémarrage. Gardez la même installation pour retrouver vos données.
+4. Activez **Afficher dans la barre latérale** si nécessaire. Fermez puis rouvrez Home Assistant sur chaque téléphone ou tablette.
+5. Avec un compte standard, ouvrez **Ma cave**. Vérifiez que vous voyez la carte et les recettes, sans bouton de suppression ni menu **Paramètres**. Vous pouvez essayer **+**, puis **−** sans valider pour tester le compteur sans changer le stock.
 
-La version 1.3.0 publie sur le courtier MQTT un capteur `sensor.cave_cuisine_recettes`. Son état indique le nombre de recettes. L’attribut `recettes` contient les titres, les quantités de personnes, les durées, les ingrédients, les étapes et jusqu’à trois accords avec les vins disponibles. Les photos et notes personnelles sont exclues. Les lecteurs autorisés du sujet MQTT retenu `cave_cuisine/recettes/details` et du capteur ont accès aux textes. Limiter les droits de lecture du courtier. Pour un grand carnet, exclure ce capteur de Recorder si nécessaire.
+La mise à jour conserve les fiches, les photos, le panier et l’historique. Si la connexion avec ChatGPT fonctionne déjà, inutile de la recréer.
 
-### Lecture
+### Pour une première installation
 
-Dans Paramètres → Automatisations et scènes → Scripts, créer un script vide et copier [consulter_mes_recettes.yaml](https://github.com/lhussenet/ha-cave-cuisine/blob/main/consulter_mes_recettes.yaml) dans son éditeur YAML. Vérifier le nom réel du capteur, enregistrer puis exposer le script à Assist. Dans ChatGPT, actualiser les outils de l’application Home Assistant. Demander « Consulte mes recettes et propose les trois vins pour le plat de mon choix ». Une réponse indisponible ne signifie pas que le carnet est vide.
+Il faut un compte administrateur et une installation **Home Assistant OS** avec la boutique d’applications, sur un Raspberry Pi 64 bits ou un ordinateur 64 bits compatible.
 
-### Ajout direct
+1. Dans Home Assistant, ouvrez **Paramètres → Applications → Installer une application**.
+2. Dans **⋮ → Dépôts**, collez l’adresse suivante, sélectionnez **Ajouter**, puis fermez la fenêtre.
 
-Les utilisateurs autorisés à écrire dans la liste locale **Cave Cuisine** peuvent ajouter des recettes. ChatGPT envoie un élément par recette via l’action d’ajout de la liste, avec le préfixe `RECETTE1 ` et un JSON compact sur une seule ligne. Exemple de format fictif à adapter avant envoi.
+   `https://github.com/lhussenet/ha-cave-cuisine`
 
-```text
-RECETTE1 {"photoUrl":"https://exemple.org/tartines.jpg","name":"Tartines de chèvre","servings":2,"prep":5,"cook":5,"ingredients":"2 tranches de pain\\n80 g de chèvre","steps":"Répartir le fromage sur le pain.\\nGratiner 5 min sous le gril.","tags":["fromage","apero"]}
-```
+3. Recherchez **Cave & Cuisine**, ouvrez sa fiche puis choisissez **Installer**. Acceptez l’accès à Home Assistant si vous souhaitez utiliser les échanges avec la liste partagée.
+4. Activez **Démarrage automatique** et **Afficher dans la barre latérale**. Choisissez **Démarrer**, attendez quelques instants et ouvrez **Ma cave**.
+5. Une nouvelle cave est vide. Ajoutez un premier vin et une recette. Pour les fonctions ChatGPT, poursuivez à la section 7.
 
-Depuis la version 1.6.0, tous les champs de cet exemple sont obligatoires pour les ajouts MCP. Rechercher une photo du plat correspondant, en priorité chez l’auteur de la recette. Utiliser une URL HTTPS publique directe. Sans image valide, aucune fiche partielle n’est créée. Après une erreur de téléchargement, consulter les journaux et envoyer une nouvelle tâche corrigée. Vérifier le résultat en relisant les recettes via MCP.
+### Donner accès à la famille
 
-Pour changer uniquement la photo d’une recette existante, envoyer une tâche telle que `RECETTEEDIT1 {"id":"r1","photoUrl":"https://exemple.org/plat.jpg"}`. Tout utilisateur pouvant écrire dans cette liste peut remplacer les images. Les règles réseau sont les mêmes que pour les vins. L’ancienne photo reste en place en cas d’échec. Les attributs hasPhoto (photo importée), photoStatus, photoRequest et photoError permettent le suivi sans diffuser l’image.
+L’administrateur peut créer un compte par personne depuis **Paramètres → Personnes** et autoriser la connexion à Home Assistant. Laissez le droit d’administration désactivé pour un compte standard. Chaque personne se connecte sur son appareil. Si deux personnes partagent le même compte, leurs mouvements porteront le même nom.
 
-Utiliser des minutes entières pour prep et cook, des retours à la ligne JSON pour les ingrédients et les étapes et au moins un tag parmi boeuf, veau, canard, volaille, agneau, poisson, fruits de mer, fromage, champignon, charcuterie, apero, epice. Indiquer la protéine principale en premier. Le serveur relève la liste automatiquement. Vérifier la présence de la recette avant de cocher la tâche. Une tâche déjà importée, un titre en double ou une fiche invalide ne remplace jamais une recette. Les ajouts n’utilisent pas le panier et ne modifient pas le stock.
+## 3. Comprendre la carte et retrouver une bouteille
 
-La sélection locale privilégie la famille principale, les autres accords étiquetés, le style du vin selon le plat et la période de dégustation indicative. Elle est recalculée après modification des recettes ou du stock. Les bouteilles à zéro sont exclues. Les propositions restent indicatives et peuvent être moins de trois.
+Sur **Accueil** ou **Vue d’ensemble**, choisissez **Bouteilles** ou **Références**. Trois bouteilles du même vin et du même millésime sur une seule fiche comptent pour trois bouteilles et une référence.
 
-## Préparer une recette
+- Touchez le nom ou le compteur d’une région pour afficher ses vins.
+- Dans **Ma cave**, cherchez un domaine, une appellation, un millésime ou un cépage. Les menus permettent de choisir une région et un type de vin.
+- **Effacer** retire les filtres. **Retour à la cave** conserve votre sélection quand vous quittez une fiche.
+- Les fiches à zéro restent accessibles dans **Ma cave**. Elles ne comptent plus dans le stock de la carte et ne figurent plus parmi les vins disponibles pour une recette.
 
-La liste des ingrédients puis les étapes occupent toute la largeur de la fiche. Dans **Modifier la recette**, sélectionner **Ajouter une étape** puis saisir le texte. Une photo facultative peut être ajoutée, remplacée ou retirée. Déplacer la poignée à la souris ou au doigt, ou utiliser les flèches. L’image suit le texte. Sélectionner **Enregistrer la recette** pour conserver les modifications.
+## 4. Ajouter et gérer les vins
 
-L’application conserve les anciennes recettes et accepte toujours les commandes RECETTE1 avec une étape par ligne. Après modification, la sauvegarde JSON contient un tableau ordonné `steps` avec un champ `text` et une image facultative `photo` par étape. Pour restaurer ce format, utiliser la version 1.9.0 ou ultérieure. Le capteur MQTT reçoit le texte des étapes dans l’ordre et exclut leurs images. La limite de 32 Mio concerne toute la collection, images comprises.
+### Saisir une bouteille
 
-## Stock et historique
+1. Ouvrez **Ma cave → Ajouter**. Avant de créer une fiche, vérifiez si le vin du même millésime existe déjà. Dans ce cas, augmentez sa quantité.
+2. Indiquez le domaine ou la cuvée, l’appellation, la région, le type, le millésime et la quantité. Si le millésime est inconnu, vérifiez la contre-étiquette. L’application exige une année. Elle ne gère pas les vins sans millésime.
+3. Ajoutez, si vous les connaissez, les cépages, les arômes et la période de dégustation. Cochez les familles de mets qui conviennent à ce vin. Elles servent aux suggestions de recettes.
+4. Pour la photo, prenez l’étiquette en photo ou choisissez un fichier. Vous pouvez aussi coller l’adresse directe d’une photo du producteur, toucher **Charger l’image** et vérifier l’aperçu.
+5. Sélectionnez **Enregistrer le vin** et confirmez la quantité initiale.
 
-Dans **Ma cave** et sur la fiche du vin, les raccourcis − et + proposent le retrait ou l’ajout d’une bouteille. Le compteur affiche immédiatement la quantité proposée. Valider chaque vin avec la coche verte pour enregistrer le mouvement. Revenir à la quantité initiale annule la proposition. Les propositions ne sont pas conservées au rechargement de la page. Une annulation laisse le stock inchangé. La validation du panier ou du remplacement par une sauvegarde confirme toutes les variations correspondantes.
+L’administrateur peut rouvrir **Modifier la fiche** pour corriger les informations, changer la photo ou ajouter une note visible par les administrateurs. Les températures proposées et les périodes de dégustation sont indicatives.
 
-**Paramètres → Historique** présente les mouvements enregistrés depuis la mise à jour, les plus récents en premier. La base SQLite conserve les mouvements même après suppression d’une fiche. Une restauration JSON conserve le journal local et enregistre les différences de stock. Pour sauvegarder la base complète, utiliser la sauvegarde Home Assistant.
+### Corriger une quantité
 
-La page visible vérifie la révision toutes les cinq secondes. Les formulaires ouverts et les saisies en cours suspendent le remplacement de la vue. Sans page active, le serveur relève la liste Home Assistant environ une fois par minute.
+Utilisez **−** ou **+** autant de fois que nécessaire. Le compteur change de couleur. La coche verte ou le bouton **Valider** apparaît dès que le nombre diffère du stock enregistré.
 
-## Consulter la cave depuis ChatGPT
+Si vous passez de six à quatre bouteilles puis validez, un seul retrait de deux bouteilles est inscrit. Pour annuler avant validation, revenez à six. Le bouton disparaît. Chaque vin se valide séparément. Un rechargement de page abandonne les quantités encore en attente.
 
-Dans les outils de développement de Home Assistant, comparer le stock affiché par la cave avec le capteur `sensor.cave_cuisine_bouteilles` et son attribut `vins`.
+Pour la dernière bouteille, passez à zéro et validez. Vous gardez ainsi la fiche pour un prochain achat. **Supprimer** retire la fiche entière après confirmation et reste réservé aux administrateurs.
 
-- Si le capteur est introuvable, vérifier son identifiant dans les États et la publication MQTT.
-- Si le stock est identique, la chaîne SQLite → MQTT → Home Assistant fonctionne. [GetLiveContext](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/homeassistant/llm.py#L106) filtre les attributs et omet `vins`. Il ignore aussi les scripts qui disposent de leurs [propres outils](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/script/llm.py).
-- Pour lire toutes les références sans exposer chaque bouteille, exposer à Assist un seul script de consultation renvoyant une réponse. Conserver celui déjà installé s’il fonctionne. Exemple à coller dans l’éditeur YAML d’un nouveau script uniquement si nécessaire.
+## 5. Créer et cuisiner une recette
 
-```yaml
-alias: Consulter la cave
-description: Renvoie les vins en stock et le nombre de bouteilles par référence.
-sequence:
-  - variables:
-      inventaire:
-        total: "{{ states('sensor.cave_cuisine_bouteilles') }}"
-        vins: "{{ state_attr('sensor.cave_cuisine_bouteilles', 'vins') }}"
-  - stop: Inventaire de la cave
-    response_variable: inventaire
-mode: single
-```
+1. Ouvrez **Mes recettes → Nouvelle recette**. Donnez un nom au plat et choisissez éventuellement une photo de couverture.
+2. Renseignez le nombre de personnes et les temps de préparation et de cuisson en minutes. Indiquez zéro pour un plat sans cuisson. La vignette affiche la durée totale.
+3. Sélectionnez les familles de mets. Saisissez les ingrédients avec leurs quantités, un par ligne.
+4. Décrivez la première étape. Touchez **Ajouter une image** pour l’illustrer, puis **Ajouter une étape** pour continuer. Chaque étape doit avoir un texte.
+5. Pour changer l’ordre, faites glisser la poignée à gauche du numéro et relâchez au niveau du trait. Les flèches permettent le même déplacement. La photo suit le texte et les numéros se mettent à jour.
+6. **Retirer l’image** conserve le texte. La croix d’une étape enlève son texte et sa photo. Gardez au moins une étape. **Enregistrer la recette** partage les changements avec le foyer.
 
-- Si le script manque dans le catalogue local, vérifier l’exposition à Assist, l’API choisie par le serveur MCP et le mode lecture seule qui peut écarter des scripts. Si le script est annoncé localement mais absent dans ChatGPT, comparer le serveur et le compte utilisés, puis actualiser les outils du connecteur et refaire le test dans une nouvelle conversation.
-- En dépannage, **Copier l’inventaire** prépare un texte à coller dans ChatGPT, limité aux vins disponibles, sans photos ni notes.
+Pour modifier un plat, recherchez son nom ou un ingrédient, ouvrez-le et choisissez **Modifier la recette**. La liste des ingrédients puis les étapes occupent toute la largeur. Pendant la préparation, cochez les ingrédients au fur et à mesure. Ces coches sont temporaires.
 
-## Modifier une fiche de vin depuis ChatGPT (1.4.0)
+Les anciennes recettes restent lisibles. Chaque ligne de l’ancienne préparation devient une étape. Une photo personnelle prend la priorité sur l’illustration d’origine.
 
-Dans **Paramètres → Copier la consigne de mise à jour**, copier la consigne si nécessaire. Pour modifier une référence existante, consulter la cave afin de récupérer son identifiant `id` exact, puis ajouter une tâche dans **Cave Cuisine** (`todo.cave_cuisine`) avec le préfixe `CAVEEDIT1 ` et un JSON compact sur une seule ligne. Exemple fictif :
+## 6. Choisir les accords
 
-```text
-CAVEEDIT1 {"id":"v13","changes":{"tags":["poisson","fruits de mer","fromage","apero"],"drinkFrom":2024,"drinkTo":2027}}
-```
+Ouvrez une recette pour obtenir jusqu’à trois vins en stock et une courte explication. La sélection tient compte des familles de mets, des ingrédients, du style du vin et de sa période de dégustation, si elle est renseignée. **Autres accords** propose les autres vins compatibles.
 
-- Les champs autorisés dans `changes` sont `tags` (clés de la liste d’accords), `grapes`, `aromas`, `notes` (textes), `drinkFrom` et `drinkTo` (années entières ou valeur vide). Les champs omis restent inchangés. Pour les tags, fournir le tableau complet voulu. Pour les notes, le texte fourni remplace les notes existantes : ne les modifier que sur demande.
-- Aucun changement de quantité, de référence, de millésime ou d’identité n’est accepté. L’identifiant doit correspondre à un vin existant ; une commande invalide n’est pas appliquée. Les auteurs autorisés à écrire dans cette liste peuvent modifier ces métadonnées.
-- La commande est traitée au prochain passage du serveur. Elle ne passe pas par le panier. Les accords des recettes sont recalculés, et le capteur d’inventaire publie les tags, cépages et période de dégustation (pas de notes ni de photos).
-- Chaque identifiant de tâche traité est mémorisé : les modifications ne sont pas rejouées après redémarrage. Vérifier la fiche et ses accords avant d’archiver la tâche. Pour corriger une demande déjà appliquée, envoyer une nouvelle tâche.
-- Pour chaque nouveau vin, proposer des accords adaptés, renseigner la période indicative et les cépages si vérifiables. Utiliser des champs vides pour les informations réellement inconnues, sans inventer de composition.
+Si les suggestions manquent, vérifiez le stock et les familles cochées sur les deux fiches. Par exemple, pour un saumon rôti, cochez **Poisson** sur la recette et sur les vins adaptés. Consulter une suggestion ne retire aucune bouteille de la cave.
 
-## Photos des producteurs
+## 7. Configurer Home Assistant MCP pour ChatGPT
 
-La consigne du panier demande à ChatGPT de chercher une photo correspondant à la cuvée et au millésime. Si elle est vérifiée, le champ facultatif `photoUrl` contient son adresse directe HTTPS. Dans **Vérifier et modifier**, contrôler le domaine, toucher **Charger l’image**, vérifier l’aperçu puis enregistrer la fiche. Le serveur contacte alors le site indiqué, qui voit son adresse IP publique. Le panier conserve la copie locale et la validation la transfère à la cave. Une photo existante est préservée lors d’un ajout de quantité. Pour la remplacer, modifier la fiche dans la cave.
+**Le serveur MCP de Home Assistant doit être configuré pour que ChatGPT consulte la cave et le carnet ou transmette directement des demandes.** La saisie manuelle, la carte intégrée et les accords fonctionnent sans ChatGPT. L’abonnement ChatGPT seul ne connecte pas la maison.
 
-Les adresses publiques IPv4 sur le port HTTPS standard sont acceptées avec trois redirections HTTPS maximum, chaque destination étant contrôlée. Limites de 5 Mio et 12 mégapixels en JPEG, PNG ou WebP. La copie JPEG est réduite à 900 pixels maximum. Si le site bloque le téléchargement ou si le millésime diffère, sélectionner la photo locale. Le connecteur transmet du texte, la photo déposée dans ChatGPT n’est pas automatiquement jointe.
+[Documentation officielle Home Assistant sur le serveur MCP](https://www.home-assistant.io/integrations/mcp_server/) · [Étapes officielles pour ChatGPT](https://www.home-assistant.io/integrations/mcp_server/#example-chatgpt)
 
-## Remplacer une photo via MCP (1.5.0)
+### Préparer la consultation et les échanges
 
-Utiliser l’outil MCP existant d’ajout à la liste Cave Cuisine. Vérifier sur le site du producteur la référence, la cuvée et le millésime avant envoi. En cas de doute ne rien envoyer. Exemple fictif avec un champ exclusif :
+Ces réglages se font une fois avec l’administrateur. Si les deux scripts de consultation et la liste fonctionnent déjà, conservez-les.
 
-```
-CAVEEDIT1 {"id":"v13","changes":{"photoUrl":"https://producteur.example/cuvee-2021.jpg"}}
-```
+1. Pour permettre la lecture de la cave et du carnet, installez et démarrez **Mosquitto broker** dans les applications Home Assistant si vous ne l’utilisez pas déjà. Dans **Paramètres → Appareils et services**, configurez **MQTT** en acceptant la découverte proposée. Dans la configuration de Cave & Cuisine, laissez **mqtt** activé et redémarrez l’application si nécessaire.
+2. Vérifiez les deux compteurs **Bouteilles** et **Recettes** dans Home Assistant. Ils doivent correspondre à la collection. Les textes des recettes et les caractéristiques des vins sont accessibles aux personnes autorisées à consulter ces capteurs. Les photos et notes des vins en sont exclues.
+3. Pour chaque commande de lecture manquante, ouvrez **Paramètres → Automatisations et scènes → Scripts → Créer un script**. Créez un script vide et ouvrez **⋮ → Modifier en YAML**. Copiez le contenu du modèle correspondant, collez-le et enregistrez. Les modèles prêts à copier sont [Consulter ma cave à vins](https://github.com/lhussenet/ha-cave-cuisine/blob/main/consulter_ma_cave_a_vins.yaml) et [Consulter mes recettes](https://github.com/lhussenet/ha-cave-cuisine/blob/main/consulter_mes_recettes.yaml).
+4. Pour transmettre des ajouts, ouvrez **Paramètres → Appareils et services → Ajouter une intégration**. Choisissez **Local to-do** ou **Liste de tâches locale**. Nommez-la **Cave Cuisine**, sans « & ». Son identifiant doit être `todo.cave_cuisine`.
+5. Dans **Paramètres → Assistants vocaux → Exposer**, rendez les deux scripts accessibles à **Assist**. Exposez la liste uniquement si vous souhaitez que ChatGPT puisse transmettre des demandes.
 
-Toute personne autorisée à écrire dans cette liste peut ainsi remplacer directement une photo hors panier et déclencher un téléchargement public depuis Home Assistant. Le serveur vérifie le fichier, sans vérifier l’identité du producteur. Les limites ci-dessus s’appliquent. L’adresse reste dans la tâche. Une erreur conserve la photo et exige une nouvelle tâche pour réessayer. Relire l’attribut vins après synchronisation. hasPhoto indique la présence d’une image, photoStatus le dernier résultat (saved ou failed), photoRequest les 16 premiers caractères hexadécimaux du SHA-256 de l’URL. Aucun contenu d’image n’est publié dans MQTT.
+**Important pour le partage.** Toute personne autorisée à écrire dans cette liste peut envoyer des propositions de vins, ajouter des recettes et demander certaines corrections de fiches ou de photos. Ces corrections peuvent être appliquées directement, sans validation du panier. Réservez donc l’écriture aux personnes de confiance. La liste ne permet ni de supprimer une fiche de la collection ni de restaurer une sauvegarde. Les propositions de bouteilles nécessitent une validation dans l’application.
 
-## Panier de photos ChatGPT
+### Relier ChatGPT à Home Assistant
 
-Les ajouts sont relevés chaque minute, même application fermée. Un bandeau apparaît dans le module ouvert (vérification toutes les cinq secondes hors saisie) et une notification persistante Home Assistant reste active jusqu’à ce que le panier soit vidé ou que vous la masquiez. Il ne s’agit pas d’une notification push iOS. Seule sa validation modifie le stock.
+1. Dans **Paramètres → Système → IA**, activez **Model Context Protocol**. Choisissez le serveur MCP de Home Assistant. L’intégration nommée « MCP Client » sert à un autre usage.
+2. Pour limiter l’accès, préférez l’adresse individuelle **Contrôle des appareils** si les scripts et la liste y sont disponibles. Vérifiez les autres éléments déjà exposés à Assist. Cette adresse autorise des actions sur les éléments exposés. L’adresse principale peut donner des droits étendus sur la maison et demander un compte administrateur.
+3. Copiez l’adresse proposée. Pour ChatGPT sur le Web, Home Assistant doit être joignable par un accès distant sécurisé, par exemple Home Assistant Cloud. N’ouvrez pas de port pour Cave & Cuisine.
+4. Dans [les extensions ChatGPT](https://chatgpt.com/plugins), choisissez l’ajout d’un serveur MCP personnalisé si cette option est disponible sur votre compte. Donnez-lui le nom **Home Assistant**, collez l’adresse, choisissez **OAuth**, puis suivez la connexion à Home Assistant. Ne collez jamais de mot de passe ou de jeton dans la conversation.
+5. Dans une nouvelle conversation, sélectionnez Home Assistant et demandez « Consulte ma cave et donne-moi le nombre de bouteilles disponibles, sans rien modifier. » Comparez avec la carte. Faites ensuite le même test avec « Consulte mes recettes et donne-moi leurs titres. »
 
-1. Dans Home Assistant, actualiser les dépôts de la boutique des applications, sauvegarder puis mettre à jour Cave & Cuisine en 1.3.0. Accepter le nouvel accès à l’API Home Assistant et redémarrer l’application. Pour le panier, le serveur lit les tâches en attente de la liste dédiée via le Supervisor. Le jeton reste sur le Raspberry Pi.
-2. Dans Paramètres → Appareils et services → Ajouter une intégration, choisir **Local to-do** (liste de tâches locale). Nommer la liste **Cave Cuisine** et vérifier son identifiant **todo.cave_cuisine**. Exposer cette liste à Assist dans Paramètres → Assistants vocaux → Exposer. Aucune exposition des bouteilles ni configuration MQTT nécessaire pour le panier. Les personnes ayant accès à cette liste voient les fiches envoyées.
-3. Dans l’application, ouvrir **Panier → Copier la consigne ChatGPT**. Dans une conversation avec le connecteur Home Assistant actif, joindre la photo de l’étiquette, coller la consigne et préciser la quantité. Exemple « Ajoute trois bouteilles au panier ». Les retraits se font depuis la fiche en cave.
-4. Ouvrir le panier après synchronisation. Vérifier les fiches, corriger les champs manquants ou écarter une proposition. La photo originale reste dans ChatGPT. Pour la joindre à une nouvelle référence, utiliser le champ photo du formulaire. **Valider le panier** puis confirmer pour ajouter les bouteilles. Écarter les retraits restés dans un ancien panier avant validation.
-5. Le nom, l’appellation, le millésime, la région et le type identifient le vin (casse et espaces normalisés). En cas de correspondance, la quantité augmente et une photo manquante peut être complétée. Vérifier les variantes orthographiques avant validation. Les vins sans millésime ne sont pas pris en charge.
+Chaque personne qui veut utiliser ChatGPT doit vérifier sa propre connexion. L’accès à **Ma cave** dans la barre latérale ne donne pas automatiquement accès aux outils MCP. En mode lecture seule, certaines commandes, y compris des scripts, peuvent être indisponibles.
 
-Chaque tâche importée est mémorisée par son identifiant dans SQLite, même après validation ou abandon. Cocher ou archiver les tâches dans Home Assistant après apparition dans le panier. Une correction se fait dans le panier. Deux tâches distinctes comptent pour deux mouvements. La sauvegarde JSON de la collection exclut le panier et son historique. Utiliser une sauvegarde de l’application Home Assistant pour les conserver.
+## 8. Utiliser ChatGPT au quotidien
 
-### Format transmis par ChatGPT
+### Ajouter un vin depuis une photo
 
-Utiliser l’action d’ajout à la liste **Cave Cuisine** avec un seul intitulé par fiche, sur une ligne, sans balises Markdown. Si le connecteur est indisponible, utiliser **Coller une fiche** avec le même texte. Exemple fictif à écarter après essai.
+1. Dans **Accueil → Panier**, touchez **Copier la consigne ChatGPT**.
+2. Dans ChatGPT, choisissez Home Assistant, collez la consigne et joignez le recto et le verso de la bouteille. Précisez par exemple « Recherche les caractéristiques chez le producteur, distingue les données de l’étiquette des estimations et ajoute trois bouteilles au panier. »
+3. À l’apparition du bandeau, ouvrez **Voir le panier**. Si la connexion directe est indisponible, demandez la fiche à ChatGPT et utilisez **Coller une fiche** dans le panier.
+4. Touchez **Vérifier et modifier**. Contrôlez le nom, l’appellation, le millésime, la région et le type. Si ces cinq informations correspondent à une référence existante, la quantité sera augmentée. Corrigez les variantes d’orthographe avant validation.
+5. Pour conserver une photo, joignez-la dans la fiche ou chargez l’image proposée par le producteur. La photo envoyée dans ChatGPT ne se copie pas automatiquement dans la cave.
+6. **Valider le panier** ajoute toutes les bouteilles proposées après confirmation. Vérifiez toutes les lignes, y compris celles d’un autre membre. Seul un administrateur peut écarter une ligne. Pour retirer des bouteilles, utilisez le compteur de la cave.
 
-```text
-CAVE1 {"operation":"add","name":"Domaine exemple","appellation":"Minervois","region":"languedoc","type":"Rouge","year":2022,"quantity":3,"tags":["canard"],"notes":"Accord suggéré avec un cassoulet"}
-```
+L’administrateur peut aussi utiliser **Paramètres → Reconnaissance des bouteilles → Ouvrir le scanner** et coller la réponse de ChatGPT après avoir vérifié l’étiquette.
 
-Pour le panier CAVE1, seule l’opération `add` est acceptée. Pour une référence existante à corriger, utiliser CAVEEDIT1 (section ci-dessus). Nom obligatoire, quantité entière positive (1 par défaut). Champs facultatifs supplémentaires `grapes`, `aromas`, `drinkFrom`, `drinkTo`. Années en nombres entiers. Laisser vides les informations inconnues et distinguer les suggestions de dégustation des mentions lues. La consigne intégrée fournit les valeurs admises pour les régions, les types et les accords. Le panier ne déclenche aucun appel OpenAI depuis Home Assistant.
+### Cuisiner ou compléter le carnet
 
-## Diagnostic
+- Pour choisir un menu, demandez « Consulte mes recettes et mes vins en stock. Quel vin accompagnerait le mieux le saumon et pourquoi ? »
+- Pour ajouter un plat, demandez « Ajoute dans la liste Cave Cuisine une recette de risotto aux champignons pour quatre personnes, au format RECETTE1, avec une photo vérifiée. Relis le carnet pour confirmer l’ajout. » Les ajouts directs exigent une photo accessible et un titre distinct. Ils apparaissent dans le carnet sans passer par le panier. Ajoutez ensuite les images des étapes dans l’application.
+- Pour corriger un vin, l’administrateur peut utiliser **Paramètres → Copier la consigne de mise à jour**. Demandez de relire la fiche, de vérifier le millésime et de modifier uniquement les informations souhaitées. Une correction de ce type ne change pas la quantité.
 
-- Si les capteurs manquent, vérifier le journal du module, le service MQTT du Supervisor et la découverte MQTT. Attendre la ligne « MQTT : stock publié ». Les messages de découverte et de stock sont conservés par le courtier. En cas de retrait définitif, exporter la collection avant de la vider et retirer les entités restantes du courtier.
-- Si la carte est inconnue, vérifier la ressource et recharger le navigateur. Après mise à jour, recopier le JS et changer son paramètre de version.
-- Pour les tests hors HA avec Pillow installé, lancer `python3 -m unittest test_cave test_recipes`, `node test_card.cjs` et `node test_basket.cjs` à la racine. Les tests simulent Ingress et les données de capteurs. Ils ne nécessitent ni jeton ni accès à la maison.
+Attendez quelques secondes si l’application est ouverte, jusqu’à environ une minute sinon. Vérifiez le résultat avant de cocher la tâche dans Home Assistant. Une tâche déjà traitée n’est pas appliquée une seconde fois. Renvoyer deux demandes distinctes peut créer deux ajouts.
+
+## 9. Historique, sauvegardes et accès
+
+Dans **Paramètres → Historique**, l’administrateur retrouve les mouvements du plus récent au plus ancien. Chaque nouvelle variation indique la date, le vin, l’ancien et le nouveau stock et le nom du compte qui a validé le mouvement. Les anciens mouvements ne reçoivent pas de nom rétroactivement.
+
+- Pour une **sauvegarde complète**, incluez dans Home Assistant Cave & Cuisine dans les sauvegardes. C’est le choix à privilégier pour conserver aussi le panier et le journal.
+- Dans les paramètres, choisissez **Exporter en JSON** pour enregistrer une copie des vins, recettes, photos et mouvements. Conservez ce fichier dans un endroit privé.
+- Avant de choisir **Importer une sauvegarde**, faites une sauvegarde complète. L’import remplace les vins et les recettes pour tout le foyer après confirmation. Il conserve le journal local et y inscrit les écarts de stock. Il ne restaure pas le panier ni l’ancien journal du fichier.
+- **Copier l’inventaire** prépare un texte des références disponibles, sans les photos ni les notes, pour le partager manuellement.
+
+La carte facultative du tableau de bord Home Assistant permet la consultation. Pour modifier le stock, utilisez **Ma cave** dans la barre latérale. [Procédure pour ajouter la carte](https://github.com/lhussenet/ha-cave-cuisine/blob/main/REFERENCE.md#carte-du-tableau-de-bord).
+
+## 10. En cas de difficulté
+
+| Situation | Que faire ? |
+| --- | --- |
+| Ma cave est absente chez un autre utilisateur | Vérifiez la version 1.10.0 ou ultérieure, l’option d’affichage dans la barre latérale et les éléments masqués dans son profil. Fermez puis rouvrez sa session. |
+| Le compte est inconnu ou les paramètres manquent pour un administrateur | Ouvrez l’application depuis Home Assistant, actualisez Home Assistant et le Supervisor, puis reconnectez le compte. Ne réutilisez pas le lien interne d’une autre personne. |
+| Une autre personne vient de modifier la cave | Copiez votre saisie si nécessaire, rechargez, puis vérifiez la nouvelle quantité avant de recommencer. |
+| ChatGPT ne voit pas les recettes | Vérifiez le compteur de recettes, l’exposition du script à Assist et la connexion MCP. Actualisez les outils dans ChatGPT puis retestez dans une nouvelle conversation. |
+| Le panier reste vide | Vérifiez le nom et l’identifiant de la liste, l’autorisation d’ajout de tâches et le compte connecté à ChatGPT. Laissez la tâche en attente jusqu’à son import. |
+| Une recette importée manque | Vérifiez le titre, la photo et les ingrédients. Si la photo est inaccessible, envoyez une nouvelle demande avec une autre image ou créez la recette manuellement. |
+| Une image ne se charge pas | Vérifiez le lien direct ou utilisez une photo locale. Le site du producteur peut refuser le téléchargement. |
+| La collection est trop volumineuse | La limite est de 32 Mio pour un enregistrement de la collection, images comprises. Sauvegardez puis réduisez les photos les plus lourdes. |
+
+Pour consulter les consignes détaillées destinées à l’administrateur et à ChatGPT, ouvrez la [référence complémentaire](https://github.com/lhussenet/ha-cave-cuisine/blob/main/REFERENCE.md).

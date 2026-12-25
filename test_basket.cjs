@@ -16,7 +16,7 @@ const context = {
       actions.push(data.wines[0].quantity)
       return {ok:true,json:async()=>({rev:5})}
     }
-    if(url==='api')return {ok:true,json:async()=>edited?{wines:[{...wine,tags:['fromage']}],recipes:[],rev:4}:{wines:[],recipes:[],rev:1}}
+    if(url==='api')return {ok:true,json:async()=>edited?{admin:true,wines:[{...wine,tags:['fromage']}],recipes:[],rev:4}:{admin:true,wines:[],recipes:[],rev:1}}
 
     assert.equal(url,'basket')
     const {action}=JSON.parse(options.body)
@@ -96,6 +96,17 @@ async function run(){
   vm.runInContext("go('settings')",context)
   assert.match(app.innerHTML,/Historique/)
   assert.doesNotMatch(app.innerHTML,/Collection fictive|Tester la communication/)
+  vm.runInContext("isAdmin=false;go('wine','sample')",context)
+  assert.doesNotMatch(app.innerHTML,/data-nav="settings"|delete-wine|edit-wine/)
+  assert.match(app.innerHTML,/qty-minus/)
+  assert.match(app.innerHTML,/DOCS.md/)
+  vm.runInContext("go('settings')",context)
+  assert.equal(vm.runInContext('view',context),'wine')
+  await click('delete-wine')
+  assert.equal(vm.runInContext('wines.length',context),2)
+  vm.runInContext("recipes=[{id:'p',name:'Plat',tags:[],ingredients:'Sel',steps:'Saler'}];go('recipe','p')",context)
+  assert.match(app.innerHTML,/edit-recipe/)
+  assert.doesNotMatch(app.innerHTML,/delete-recipe/)
   console.log('Panier et actualisation des fiches OK')
 }
 run().catch(error=>{console.error(error);process.exitCode=1})

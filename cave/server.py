@@ -44,7 +44,7 @@ def valid_steps(steps):
         and isinstance(step.get('text'),str) and step['text'].strip()
         and valid_photo(step.get('photo','')) for step in steps)
 
-def write(doc, internal=False):
+def write(doc, internal=False, *, actor=None):
     for key in ("wines","recipes"):
         rows=doc[key]
         if not isinstance(rows,list) or len({r['id'] for r in rows})!=len(rows):
@@ -83,10 +83,14 @@ def write(doc, internal=False):
             wine=(after if new>old else before)[ident]
             changes.append(dict(at=now,id=ident,name=wine['name'],year=wine['year'],
                                 appellation=wine['appellation'],before=old,after=new))
+            if actor:
+                changes[-1]['actor'] = actor
         # Never accept a history sent by the client. The revision guards both writes.
         doc['movements']=changes+previous.get('movements',[])
         body=json.dumps(dict(wines=doc['wines'],recipes=doc['recipes'],movements=doc['movements'],
                              basket=state.get('basket',[]),seen=state.get('seen',[])),ensure_ascii=False)
+        if actor and len(body.encode()) > 32*1024*1024:
+            raise OverflowError()
         if not c.execute("UPDATE cave SET rev=rev+1,body=? WHERE id=1 AND rev=?",(body,doc['rev'])).rowcount:
             return False
     changed.set()
@@ -358,7 +362,7 @@ def recipe_worker():
         refresh_requested.wait(60)
         time.sleep(max(0,4.8-(time.monotonic()-started)))
 
-def basket_action(req,items=None):
+def basket_action(req,items=None,*,actor=None):
     doc = read()
     if doc['rev']!=req['rev']:
         return 409, {}
@@ -405,7 +409,7 @@ def basket_action(req,items=None):
         apply_basket(doc)
     else:
         raise ValueError()
-    if not write(doc, internal=True):
+    if not write(doc, internal=True, actor=actor):
         return 409, {}
     notification_changed.set()
     result = dict(rev=doc['rev']+1,basket=doc['basket'],skipped=skipped)
@@ -486,9 +490,85 @@ def mqtt_worker():
                 client.loop_stop()
             time.sleep(30)
 
+def member_change(request):
+    """Apply one permitted edit to server data. Members never submit a replacement library."""
+    if set(request) != {'rev','action','item','stockConfirmed'}:
+        raise PermissionError()
+    doc = read()
+    if request['rev'] != doc['rev']:
+        return None
+    item, action = request['item'], request['action']
+    if not isinstance(item,dict) or not isinstance(item.get('id'),str):
+        raise ValueError()
+    doc['stockConfirmed'] = request['stockConfirmed']
+    if action == 'stock':
+        if set(item) != {'id','quantity'}:
+            raise PermissionError()
+        wine = next((w for w in doc['wines'] if w['id']==item['id']),None)
+        if not wine:
+            raise ValueError()
+        wine['quantity'] = item['quantity']
+    elif action == 'add-wine':
+        allowed = {'id','name','region','appellation','type','year','quantity','grapes',
+                   'aromas','drinkFrom','drinkTo','tags','photo'}
+        if set(item)-allowed or any(w['id']==item['id'] for w in doc['wines']):
+            raise PermissionError()
+        if not 1900<=item['year']<=2100 or any(not isinstance(item.get(k,''),str)
+                                                 for k in ('grapes','aromas')):
+            raise ValueError()
+        for key in ('drinkFrom','drinkTo'):
+            value = item.get(key,'')
+            if value != '' and (type(value) is not int or not 1900<=value<=2100):
+                raise ValueError()
+        doc['wines'].append(item)
+    elif action == 'recipe':
+        allowed = {'id','name','servings','prep','cook','tags','ingredients','steps','photo','imageIndex'}
+        if set(item)-allowed:
+            raise PermissionError()
+        for key, low, high in [('servings',1,100),('prep',0,1440),('cook',0,1440)]:
+            if type(item[key]) is not int or not low<=item[key]<=high:
+                raise ValueError()
+        if 'imageIndex' in item and (type(item['imageIndex']) is not int or not 0<=item['imageIndex']<8):
+            raise ValueError()
+        if not item['ingredients'].strip() or not item['steps']:
+            raise ValueError()
+        previous = next((r for r in doc['recipes'] if r['id']==item['id']),None)
+        if previous is None:
+            doc['recipes'].append(item)
+        else:
+            previous.update(item)
+    else:
+        raise PermissionError()
+    return doc
+
+
+def public_wines(wines):
+    return [{k:v for k,v in wine.items() if k!='notes'} for wine in wines]
+
+
 class Handler(BaseHTTPRequestHandler):
     trusted='172.30.32.2'
     def log_message(self,fmt,*args): pass
+
+    def identify(self):
+        # Supervisor strips client-supplied identity headers and sets its own.
+        if self.client_address[0] != self.trusted:
+            return False
+        uid = self.headers.get('X-Remote-User-Id','').strip()
+        if not uid:
+            return False
+        groups = self.headers.get('X-Remote-User-Groups','').split(',')
+        self.admin = 'system-admin' in {group.strip() for group in groups}
+        name = (self.headers.get('X-Remote-User-Display-Name') or
+                self.headers.get('X-Remote-User-Name') or 'Utilisateur')
+        # BaseHTTPRequestHandler decodes header bytes as latin-1.
+        try:
+            name = name.encode('latin-1').decode('utf-8')
+        except UnicodeError:
+            pass
+        self.actor = name.strip()[:120] or 'Utilisateur'
+        return True
+
     def reply(self,status,data,mime='application/json'):
         if not isinstance(data,bytes): data=json.dumps(data,ensure_ascii=False).encode()
         self.send_response(status)
@@ -501,22 +581,28 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
     def do_GET(self):
-        if self.client_address[0]!=self.trusted: return self.reply(403,{})
+        if not self.identify(): return self.reply(403,{})
         name=self.path.split('?')[0].removeprefix('/') or 'index.html'
         if name=='revision':
             refresh_requested.set()
             with sqlite3.connect(DB) as c:
-                return self.reply(200,{'rev':c.execute('SELECT rev FROM cave WHERE id=1').fetchone()[0]})
+                return self.reply(200,{'admin':self.admin,'rev':c.execute('SELECT rev FROM cave WHERE id=1').fetchone()[0]})
         if name=='api':
             doc=read()
-            return self.reply(200,dict(doc,pairings=recommendations(doc)))
+            doc.pop('seen',None)
+            if not self.admin:
+                doc.pop('movements',None)
+                doc['wines'] = public_wines(doc['wines'])
+            return self.reply(200,dict(doc,admin=self.admin,pairings=recommendations(doc)))
         mime={'index.html':'text/html; charset=utf-8','steps.js':'text/javascript','recipes.jpg':'image/jpeg','style.css':'text/css','app.js':'text/javascript','data.js':'text/javascript','cave-card.js':'text/javascript'}.get(name)
         if not mime: return self.reply(404,{})
         self.reply(200,(ROOT/'dist'/name).read_bytes(),mime)
     def do_POST(self):
-        if self.client_address[0]!=self.trusted or self.path not in ('/api','/basket','/preview','/diagnostic','/recipes-sync','/wine-sync') or self.headers.get('X-Cave')!='1':
+        if not self.identify() or self.path not in ('/api','/basket','/preview','/diagnostic','/recipes-sync','/wine-sync') or self.headers.get('X-Cave')!='1':
             return self.reply(403,{})
         try:
+            if not self.admin and self.path in ('/diagnostic','/recipes-sync','/wine-sync'):
+                return self.reply(403,{})
             n=int(self.headers.get('Content-Length',0))
             if not 0<n<=32*1024*1024: return self.reply(413,{})
             doc=json.loads(self.rfile.read(n))
@@ -543,11 +629,29 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(400,{'error':str(exc)})
             if self.path=='/basket':
                 try:
-                    return self.reply(*basket_action(doc))
+                    if not self.admin and doc.get('action')=='discard':
+                        return self.reply(403,{})
+                    status, result = basket_action(doc,actor=self.actor)
+                    if not self.admin:
+                        result.pop('movements',None)
+                        if 'wines' in result:
+                            result['wines'] = public_wines(result['wines'])
+                    return self.reply(status,result)
                 except ValueError as exc:
                     return self.reply(400,{'error':str(exc)})
-            if not write(doc): return self.reply(409,{})
-            self.reply(200,{'rev':doc['rev']+1,'movements':doc['movements'],'pairings':recommendations(doc)})
+            if not self.admin:
+                doc = member_change(doc)
+                if doc is None:
+                    return self.reply(409,{})
+            if not write(doc,actor=self.actor): return self.reply(409,{})
+            result = dict(rev=doc['rev']+1,pairings=recommendations(doc))
+            if self.admin:
+                result['movements'] = doc['movements']
+            self.reply(200,result)
+        except PermissionError:
+            self.reply(403,{})
+        except OverflowError:
+            self.reply(413,{})
         except (ValueError,TypeError,KeyError,AttributeError):
             self.reply(400,{})
         except sqlite3.Error:

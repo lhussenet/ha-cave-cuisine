@@ -1,3 +1,11 @@
+## 1.10.0
+
+- Accès à Ma cave depuis la barre latérale pour les utilisateurs Home Assistant. Vérifier les comptes du foyer avant la mise à jour. Tout compte standard identifié peut ajuster le stock, ajouter des vins, valider le panier et modifier les recettes.
+- Contrôle des droits par le serveur. Les paramètres, les sauvegardes, les suppressions, les corrections de vins déjà en cave et les notes des vins sont réservés aux administrateurs dans l’application.
+- Le journal des mouvements indique le nom de la personne qui a validé chaque nouvelle variation.
+- Guide en français, installation, modèles de consultation et configuration de Home Assistant MCP. Vérifier séparément les droits de la liste de tâches partagée.
+- Utiliser une version récente du Supervisor qui transmet les identités et groupes Ingress. La mise à jour conserve les données et le correctif des huit visuels.
+
 ## 1.9.1
 
 - Rétablissement des huit photos de couverture des anciennes recettes, y compris après un import réalisé en 1.9.0. Les photos personnelles restent prioritaires.

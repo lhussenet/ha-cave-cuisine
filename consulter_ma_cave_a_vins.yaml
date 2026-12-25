@@ -1,0 +1,11 @@
+alias: Consulter ma cave à vins
+description: Retourne les vins en stock et les quantités disponibles pour proposer des accords mets et vins.
+mode: parallel
+sequence:
+  - variables:
+      inventaire:
+        disponible: "{{ has_value('sensor.cave_cuisine_bouteilles') and state_attr('sensor.cave_cuisine_bouteilles', 'vins') is not none }}"
+        bouteilles: "{{ states('sensor.cave_cuisine_bouteilles') | int(0) if has_value('sensor.cave_cuisine_bouteilles') else none }}"
+        vins: "{{ state_attr('sensor.cave_cuisine_bouteilles', 'vins') if has_value('sensor.cave_cuisine_bouteilles') else [] }}"
+  - stop: Inventaire de la cave
+    response_variable: inventaire
