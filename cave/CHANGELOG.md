@@ -1,3 +1,9 @@
+## 1.9.0
+
+- Sur la fiche du vin, ajuster la quantité puis choisir Valider pour enregistrer un seul mouvement. Le bouton apparaît uniquement en cas de changement.
+- Les ingrédients et les étapes occupent toute la largeur. Ajouter et déplacer les étapes à la souris, au toucher ou avec les flèches. Une image facultative accompagne chaque étape.
+- Les nouvelles installations démarrent vides. La mise à jour conserve la base SQLite et les recettes existantes. Les images restent privées et ne sont pas envoyées sur MQTT.
+
 ## 1.8.1
 
 - Ma cave affiche la quantité proposée avec les boutons − et + sur une ligne. La coche valide uniquement cette référence. Revenir au stock initial annule la proposition.

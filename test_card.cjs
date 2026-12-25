@@ -4,7 +4,11 @@ global.customElements={get(){},define(k,c){global.Card=c}}
 require('./cave/dist/cave-card.js')
 let card=new Card()
 card.setConfig({})
-let vins=require('./cave/seed.json').wines
+const regions=['champagne','alsace','bourgogne','loire','jura','beaujolais','rhone','bordeaux','sudouest','languedoc','provence','corse']
+const vins=regions.flatMap((region,index)=>Array.from({length:region==='bourgogne'?6:1},(_,i)=>({
+  id:region+i,region,name:'Test '+region+i,appellation:'App '+index,type:'Blanc',year:2022,
+  tags:[],quantity:region==='bourgogne'&&!i?3:2
+})))
 const update=()=>card.hass={states:{'sensor.cave_cuisine_bouteilles':{attributes:{vins}}}}
 update()
 const html=()=>card.shadowRoot.innerHTML
@@ -18,19 +22,19 @@ function click(dataset){
   Object.defineProperty(event,'target',{value:{closest:selector=>selector==='button'?button:null}})
   root.dispatchEvent(event)
 }
-assert(html().includes('86 bouteilles'))
+assert(html().includes('35 bouteilles'))
 click({region:'bourgogne'})
 assert(html().includes('6 références · 13 bouteilles'))
 assert.equal(html().match(/data-wine=/g).length,6)
-vins[6].quantity--
+vins[2].quantity--
 update()
-assert(html().includes('85 bouteilles')&&html().includes('6 références · 12 bouteilles'))
+assert(html().includes('34 bouteilles')&&html().includes('6 références · 12 bouteilles'))
 click({region:'languedoc'})
-assert(html().includes('Minervois'))
-click({wine:'v36'})
-assert(html().includes('Les Vignes de Tramontane'))
+assert(html().includes('App 9'))
+click({wine:'languedoc0'})
+assert(html().includes('Test languedoc0'))
 click({region:'all'})
-assert.equal(html().match(/data-wine=/g).length,40)
+assert.equal(html().match(/data-wine=/g).length,vins.length)
 // Test the embedded map together with the actual application navigation.
 const vm=require('node:vm'),fs=require('node:fs')
 const app={},handlers={}
@@ -53,12 +57,12 @@ async function testHome(){
     assert(app.innerHTML.includes('value="'+key+'" selected'))
     assert.deepStrictEqual(Array.from(app.innerHTML.matchAll(/data-wine="([^"]+)"/g),m=>m[1]),vins.filter(w=>w.region===key).map(w=>w.id))
   }
-  go("go('wine','v40')")
+  go("go('wine','corse0')")
   await handlers.click({target:{closest:()=>({dataset:{action:'back-wines'}})}})
   assert.equal(go('region'),'corse')
   go("go('wines')")
   assert.equal(go('region'),'all')
-  assert.equal(go('filteredWines().length'),40)
+  assert.equal(go('filteredWines().length'),vins.length)
   console.log('Carte et navigation OK')
 }
 testHome().catch(err=>{console.error(err);process.exitCode=1})

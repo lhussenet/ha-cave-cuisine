@@ -1,4 +1,4 @@
-# Cave & Cuisine 1.4.2
+# Cave & Cuisine 1.9.0
 
 Application Home Assistant OS pour Raspberry Pi 64 bits (aarch64) et amd64. Base SQLite partagée dans /data/cave.sqlite. Interface via Ingress sans port public. Les photos et notes ne sont pas publiées sur MQTT. Les lecteurs MQTT autorisés et les utilisateurs HA ayant accès aux capteurs voient les vins. Les utilisateurs ayant accès à l’application partagent les mêmes droits de modification.
 
@@ -12,8 +12,8 @@ La vue d’ensemble affiche la carte de France sans liste de vins. Toucher le no
 2. Pour la carte et les capteurs, démarrer l’application officielle Mosquitto broker et configurer l’intégration MQTT avec la découverte activée (préfixe homeassistant). Réutiliser le service existant si déjà présent. Le module demande les paramètres MQTT au Supervisor. Un courtier externe seul ne suffit pas pour cette version. L’application Ingress reste utilisable sans MQTT.
 3. Choisir UNE méthode. Depuis une archive, extraire le répertoire cave et le copier dans le partage Samba local_apps. Le fichier doit être local_apps/cave/config.yaml. Sur une version antérieure utilisant le partage addons, employer addons/cave. Dans Paramètres → Applications → Installer une application, menu ⋮ → Rechercher les mises à jour. Sélectionner Cave & Cuisine dans les applications locales.
 4. Si le dépôt GitHub est accessible au Supervisor, autre méthode possible au lieu de la copie locale. Dans la boutique d’applications → ⋮ → Dépôts, ajouter https://github.com/lhussenet/ha-cave-cuisine puis sélectionner Cave & Cuisine. Ne pas installer les deux exemplaires.
-5. Installer. Avant le premier démarrage, laisser demo activé pour 40 références, 86 bouteilles et huit recettes, ou le désactiver pour partir de zéro. Cette option ne modifie jamais une base déjà créée. Garder mqtt activé pour la carte du tableau de bord. Démarrer, activer le démarrage automatique et l’affichage dans la barre latérale. Ouvrir l’interface.
-6. Si nécessaire, importer le JSON dans Paramètres. L’import remplace la collection partagée après confirmation. Les boutons + et − de la fiche du vin changent le stock. Une référence à zéro reste dans Ma cave, mais disparaît de la carte. La première vue ne présente aucune recette. Le carnet de recettes est séparé. La photo d’un vin peut être jointe avec saisie manuelle ou import de la réponse JSON de ChatGPT. Aucun appel automatique à OpenAI.
+5. Installer. Les nouvelles installations démarrent avec une cave et un carnet vides. Une mise à jour conserve les données déjà enregistrées. Garder mqtt activé pour la carte du tableau de bord. Démarrer, activer le démarrage automatique et l’affichage dans la barre latérale. Ouvrir l’interface.
+6. Si nécessaire, importer le JSON dans Paramètres. L’import remplace la collection partagée après confirmation. Après avoir ajusté le stock avec + et −, sélectionner **Valider**. Une référence à zéro reste dans Ma cave, mais disparaît de la carte. La première vue ne présente aucune recette. Le carnet de recettes est séparé. La photo d’un vin peut être jointe avec saisie manuelle ou import de la réponse JSON de ChatGPT. Aucun appel automatique à OpenAI.
 7. Inclure l’application dans les sauvegardes HA. Pour migrer entre installation locale et dépôt, exporter le JSON puis arrêter l’ancienne instance avant de démarrer la nouvelle et d’importer. Ne pas partager le fichier exporté. Limite de 32 Mio par enregistrement, photos comprises. Recharger la page après une modification sur un autre appareil. Une écriture concurrente est refusée.
 
 ## Ajouter la carte au tableau de bord Sarry
@@ -55,9 +55,15 @@ Utiliser des minutes entières pour prep et cook, des retours à la ligne JSON p
 
 La sélection locale privilégie la famille principale, les autres accords étiquetés, le style du vin selon le plat et la période de dégustation indicative. Elle est recalculée après modification des recettes ou du stock. Les bouteilles à zéro sont exclues. Les propositions restent indicatives et peuvent être moins de trois.
 
-## Stock et historique depuis la version 1.8.0
+## Préparer une recette
 
-Dans **Ma cave**, les raccourcis − et + proposent le retrait ou l’ajout d’une bouteille. Le compteur affiche immédiatement la quantité proposée. Valider chaque vin avec la coche verte pour enregistrer le mouvement. Revenir à la quantité initiale annule la proposition. Les propositions ne sont pas conservées au rechargement de la page. Une annulation laisse le stock inchangé. La validation du panier ou du remplacement par une sauvegarde confirme toutes les variations correspondantes.
+La liste des ingrédients puis les étapes occupent toute la largeur de la fiche. Dans **Modifier la recette**, sélectionner **Ajouter une étape** puis saisir le texte. Une photo facultative peut être ajoutée, remplacée ou retirée. Déplacer la poignée à la souris ou au doigt, ou utiliser les flèches. L’image suit le texte. Sélectionner **Enregistrer la recette** pour conserver les modifications.
+
+L’application conserve les anciennes recettes et accepte toujours les commandes RECETTE1 avec une étape par ligne. Après modification, la sauvegarde JSON contient un tableau ordonné `steps` avec un champ `text` et une image facultative `photo` par étape. Pour restaurer ce format, utiliser la version 1.9.0 ou ultérieure. Le capteur MQTT reçoit le texte des étapes dans l’ordre et exclut leurs images. La limite de 32 Mio concerne toute la collection, images comprises.
+
+## Stock et historique
+
+Dans **Ma cave** et sur la fiche du vin, les raccourcis − et + proposent le retrait ou l’ajout d’une bouteille. Le compteur affiche immédiatement la quantité proposée. Valider chaque vin avec la coche verte pour enregistrer le mouvement. Revenir à la quantité initiale annule la proposition. Les propositions ne sont pas conservées au rechargement de la page. Une annulation laisse le stock inchangé. La validation du panier ou du remplacement par une sauvegarde confirme toutes les variations correspondantes.
 
 **Paramètres → Historique** présente les mouvements enregistrés depuis la mise à jour, les plus récents en premier. La base SQLite conserve les mouvements même après suppression d’une fiche. Une restauration JSON conserve le journal local et enregistre les différences de stock. Pour sauvegarder la base complète, utiliser la sauvegarde Home Assistant.
 

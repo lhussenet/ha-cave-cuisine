@@ -1,3 +1,4 @@
+from fixture import collection
 import os,tempfile,threading,json,http.client,unittest
 from cave import server as app
 from pathlib import Path
@@ -9,6 +10,9 @@ class TestCave(unittest.TestCase):
         app.DATA=Path(tmp.name)
         app.DB=app.DATA/'db'
         app.init()
+        self.assertEqual(app.read(),dict(rev=1,wines=[],recipes=[]))
+        with app.sqlite3.connect(app.DB) as db:
+            db.execute("UPDATE cave SET body=? WHERE id=1",(json.dumps(collection()),))
         class Local(app.Handler):
             trusted='127.0.0.1'
         self.server=app.ThreadingHTTPServer(('127.0.0.1',0),Local)
@@ -46,6 +50,24 @@ class TestCave(unittest.TestCase):
             app.sync_additions([item])
             self.assertEqual(app.read()['basket'],[])
 
+    def test_steps(self):
+        doc=self.request()
+        steps=[dict(text='Mélanger',photo='data:image/jpeg;base64,YQ=='),dict(text='Servir')]
+        doc['recipes'][0]['steps']=steps
+        self.request(doc)
+        app.init()
+        current=self.request()
+        self.assertEqual(current['recipes'][0]['steps'], steps)
+        self.assertIsInstance(current['recipes'][1]['steps'],str)
+        from cave.cookbook import recipe_sensor
+        attrs=recipe_sensor(current)[3]
+        self.assertNotIn('base64',json.dumps(attrs))
+        self.assertEqual(attrs['recettes'][0]['etapes'],'Mélanger\nServir')
+        for bad in ([],[{}],[dict(text=' ')],[dict(text='A',photo='https://invalid')]):
+            current['recipes'][0]['steps']=bad
+            self.request(current,400)
+        self.assertEqual(self.request()['recipes'][0]['steps'],steps)
+
     def test_inventory(self):
         d=self.request()
         self.assertEqual((40,8),(len(d['wines']),len(d['recipes'])))
@@ -73,7 +95,7 @@ class TestCave(unittest.TestCase):
         d['wines'][6]['quantity']=-1
         self.request(d,400)
         self.request(d,403,headers={})
-        for path in ['/','/app.js','/cave-card.js','/recipes.jpg']: self.request(path=path)
+        for path in ['/','/app.js','/cave-card.js','/steps.js']: self.request(path=path)
         self.request(path='/../server.py',status=404)
 
     def test_basket(self):

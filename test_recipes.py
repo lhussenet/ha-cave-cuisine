@@ -1,3 +1,4 @@
+from fixture import collection
 import json
 import unittest
 from unittest.mock import patch
@@ -5,7 +6,7 @@ from cave import server, cookbook
 
 class Recipes(unittest.TestCase):
     def setUp(self):
-        self.doc=json.loads((server.ROOT/'seed.json').read_text())
+        self.doc=collection()
         mocked=patch.object(cookbook,'preview',return_value='data:image/jpeg;base64,YQ==')
         self.fetch=mocked.start()
         self.addCleanup(mocked.stop)

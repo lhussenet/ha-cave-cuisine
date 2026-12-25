@@ -161,9 +161,13 @@ def recipe_sensor(doc):
                   json_attributes_topic=topic+'/details')
     entries = []
     for r in doc['recipes']:
+        # Publish only text. Step images belong in the private SQLite collection.
+        steps = r['steps']
+        if isinstance(steps,list):
+            steps = '\n'.join(step['text'] for step in steps)
         entries.append(dict(id=r['id'],nom=r['name'],personnes=r.get('servings',4),
                             preparation_min=r.get('prep',0),cuisson_min=r.get('cook',0),
-                            ingredients=r['ingredients'],etapes=r['steps'],
+                            ingredients=r['ingredients'],etapes=steps,
                             tags=r['tags'],hasPhoto=bool(r.get('photo')),
                             photoStatus=r.get('photoStatus',''),photoError=r.get('photoError',''),photoRequest=r.get('photoRequest',''),
                             accords=pairings(r,doc['wines'])))

@@ -22,15 +22,27 @@ def init():
     DATA.mkdir(exist_ok=True, parents=True)
     if (DATA/"options.json").exists():
         options = json.loads((DATA/"options.json").read_text())
-    seed = (ROOT/"seed.json").read_text() if options.get("demo",True) else '{"wines":[],"recipes":[]}'
     with sqlite3.connect(DB) as c:
         c.execute("CREATE TABLE IF NOT EXISTS cave(id INTEGER PRIMARY KEY, rev INTEGER, body TEXT)")
-        c.execute("INSERT OR IGNORE INTO cave VALUES(1,1,?)",(seed,))
+        c.execute("INSERT OR IGNORE INTO cave VALUES(1,1,?)",('{"wines":[],"recipes":[]}',))
 
 def read():
     with sqlite3.connect(DB) as c:
         rev,body=c.execute("SELECT rev,body FROM cave WHERE id=1").fetchone()
     return dict(json.loads(body),rev=rev)
+
+def valid_photo(value):
+    return isinstance(value,str) and (not value or bool(re.fullmatch(
+        r'data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+',value)))
+
+def valid_steps(steps):
+    # Older backups and RECETTE1 imports use one line per step.
+    if isinstance(steps,str):
+        return True
+    return isinstance(steps,list) and bool(steps) and all(
+        isinstance(step,dict) and set(step)<= {'text','photo'}
+        and isinstance(step.get('text'),str) and step['text'].strip()
+        and valid_photo(step.get('photo','')) for step in steps)
 
 def write(doc, internal=False):
     for key in ("wines","recipes"):
@@ -42,14 +54,14 @@ def write(doc, internal=False):
                 raise ValueError()
             if not isinstance(r['tags'],list) or not all(isinstance(t,str) for t in r['tags']):
                 raise ValueError()
-            if r.get("photo") and not re.fullmatch(r'data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+',r['photo']):
+            if not valid_photo(r.get('photo','')):
                 raise ValueError()
             if key=="wines":
                 if (r['region'] not in regions or type(r['quantity']) is not int or
                     not 0<=r['quantity']<=9999 or type(r['year']) is not int or
                     r['type'] not in ['Rouge','Blanc','Rosé','Effervescent'] or not r['appellation'].strip()):
                     raise ValueError()
-            elif not all(isinstance(r[k],str) for k in ('ingredients','steps')):
+            elif not isinstance(r['ingredients'],str) or not valid_steps(r['steps']):
                 raise ValueError()
     with sqlite3.connect(DB) as c:
         rev,old_body=c.execute("SELECT rev,body FROM cave WHERE id=1").fetchone()
@@ -386,7 +398,7 @@ def basket_action(req,items=None):
         else:
             w = draft(dict(req['wine'],operation=old['operation']))
             photo = req['wine'].get('photo','')
-            if photo and not re.fullmatch(r'data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+',photo):
+            if not valid_photo(photo):
                 raise ValueError()
             old.update(w,photo=photo)
     elif action=='confirm' and rows:
@@ -498,7 +510,7 @@ class Handler(BaseHTTPRequestHandler):
         if name=='api':
             doc=read()
             return self.reply(200,dict(doc,pairings=recommendations(doc)))
-        mime={'index.html':'text/html; charset=utf-8','recipes.jpg':'image/jpeg','style.css':'text/css','app.js':'text/javascript','data.js':'text/javascript','cave-card.js':'text/javascript'}.get(name)
+        mime={'index.html':'text/html; charset=utf-8','steps.js':'text/javascript','style.css':'text/css','app.js':'text/javascript','data.js':'text/javascript','cave-card.js':'text/javascript'}.get(name)
         if not mime: return self.reply(404,{})
         self.reply(200,(ROOT/'dist'/name).read_bytes(),mime)
     def do_POST(self):
